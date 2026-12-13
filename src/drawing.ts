@@ -42,14 +42,24 @@ export function projection(project: Project, view: View, w: number, h: number, s
   }
   const centre = bounds.getCenter(new Vector3())
   const extents = bounds.getSize(new Vector3())
-  const scale = Math.max(0.005, Math.min((w - 72) / extents.x, (h - 116) / extents.y)) * state.zoom
+  const fitted = Math.max(0.005, Math.min((w - 58) / extents.x, (h - 88) / extents.y))
+  const scale = fitted * state.zoom
+  const offsetY = Math.max(
+    0,
+    Math.min(((max - project.desk.min) * fitted) / 4, (h - fitted * extents.y) / 2 - 34),
+  )
   const matrix = new Matrix4()
-    .makeTranslation(w / 2 + state.pan[0] - centre.x * scale, h / 2 + 9 + state.pan[1] - centre.y * scale, 0)
+    .makeTranslation(
+      w / 2 + state.pan[0] - centre.x * scale,
+      h / 2 - offsetY + state.pan[1] - centre.y * scale,
+      0,
+    )
     .multiply(new Matrix4().makeScale(scale, scale, 1))
     .multiply(px)
   return {
     matrix,
     position,
+    offsetY,
     scale,
     point: (v: Vec) => projectPoint(v, matrix),
     delta(dx: number, dy: number, clip: boolean): Vec {
@@ -82,9 +92,15 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
       const { object, centre, faces } = solid
       const depth = new Vector3(...centre).applyMatrix4(object.matrixWorld).dot(camera.position)
       const bounds = new Box3()
+      const screen = new Box3()
       for (const face of faces)
-        for (const v of face.points) bounds.expandByPoint(new Vector3(...v).applyMatrix4(object.matrixWorld))
-      return { solid, i, depth, bounds, prerequisites: new Set<number>() }
+        for (const v of face.points) {
+          const point = new Vector3(...v).applyMatrix4(object.matrixWorld)
+          bounds.expandByPoint(point)
+          point.applyMatrix4(camera.matrix)
+          screen.expandByPoint(point.setZ(0))
+        }
+      return { solid, i, depth, bounds, screen, prerequisites: new Set<number>() }
     })
     .filter((x) => Number.isFinite(x.depth))
     .sort((a, b) => a.depth - b.depth)
@@ -93,6 +109,8 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i],
         b = entries[j]
+      // Unrelated solids must not create artificial dependency cycles.
+      if (!a.screen.intersectsBox(b.screen)) continue
       for (const k of axes) {
         if (a.bounds.max[k] <= b.bounds.min[k] + 0.01) {
           if (camera.position[k] > 0) b.prerequisites.add(a.i)
