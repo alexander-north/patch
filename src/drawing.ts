@@ -1,0 +1,134 @@
+import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
+import type { Project, Vec, View } from './model'
+import type { Solid } from './stock'
+import { world } from './geometry'
+
+export type Point = [number, number]
+export type CameraState = { zoom: number; pan: Point }
+export const initialCamera: CameraState = { zoom: 1, pan: [0, 0] }
+export function projection(project: Project, view: View, w: number, h: number, state = initialCamera) {
+  const { width, depth, max } = project.desk
+  const facing: Record<View, Vec> = {
+    Front: [0, 0, 1],
+    Back: [0, 0, -1],
+    Side: [1, 0, 0],
+    Perspective: [0.67, 0.49, 1],
+  }
+  const position = new Vector3(...facing[view]).normalize()
+  const camera = new OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 100000)
+  camera.position.copy(position).multiplyScalar(50000)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const transform = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const px = new Matrix4().makeScale(w / 2, -h / 2, 1).multiply(transform)
+  const bounds = new Box3()
+  const include = (v: Vec) => bounds.expandByPoint(new Vector3(...v).applyMatrix4(px))
+  for (const x of [-width / 2, width / 2])
+    for (const z of [-depth / 2, depth / 2]) {
+      include([x, 0, z])
+      include([x, max, z])
+    }
+  // Include full travel in the fitted drawing. The floor must not drift during motion.
+  const raised = { ...project, desk: { ...project.desk, height: max, angle: 0 } }
+  for (const device of project.devices) {
+    const origin = world(raised, device.id, [0, 0, 0])
+    if (!origin.every(Number.isFinite)) continue
+    const [dx, dy, dz] = device.size
+    for (const sx of [-0.5, 0.5])
+      for (const sz of [-0.5, 0.5])
+        for (const sy of [0, 1]) {
+          include([origin[0] + sx * dx, origin[1] + sy * dy, origin[2] + sz * dz])
+        }
+  }
+  const centre = bounds.getCenter(new Vector3())
+  const extents = bounds.getSize(new Vector3())
+  const scale = Math.max(0.005, Math.min((w - 72) / extents.x, (h - 116) / extents.y)) * state.zoom
+  const matrix = new Matrix4()
+    .makeTranslation(w / 2 + state.pan[0] - centre.x * scale, h / 2 + 9 + state.pan[1] - centre.y * scale, 0)
+    .multiply(new Matrix4().makeScale(scale, scale, 1))
+    .multiply(px)
+  return {
+    matrix,
+    position,
+    scale,
+    point: (v: Vec) => projectPoint(v, matrix),
+    delta(dx: number, dy: number, clip: boolean): Vec {
+      if (view === 'Perspective') {
+        const m = matrix.elements
+        const det = m[0] * m[9] - m[8] * m[1]
+        return [(dx * m[9] - dy * m[8]) / det, 0, (dy * m[0] - dx * m[1]) / det]
+      }
+      const vertical = clip ? -dy / scale : 0
+      if (view === 'Side') return [0, vertical, -dx / scale]
+      return [(view === 'Back' ? -dx : dx) / scale, vertical, 0]
+    },
+  }
+}
+
+export function projectPoint(v: Vec, matrix: Matrix4): Point {
+  const pt = new Vector3(...v).applyMatrix4(matrix)
+  return [pt.x, pt.y]
+}
+
+export function path(points: Point[]) {
+  return points.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2)).join('')
+}
+
+// Orthographic painter order. Use separating planes before centre distance to
+// keep long pieces such as a desktop or rail from hiding items on top of them.
+export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>) {
+  const entries = solids
+    .map((solid, i) => {
+      const { object, centre, faces } = solid
+      const depth = new Vector3(...centre).applyMatrix4(object.matrixWorld).dot(camera.position)
+      const bounds = new Box3()
+      for (const face of faces)
+        for (const v of face.points) bounds.expandByPoint(new Vector3(...v).applyMatrix4(object.matrixWorld))
+      return { solid, i, depth, bounds, prerequisites: new Set<number>() }
+    })
+    .filter((x) => Number.isFinite(x.depth))
+    .sort((a, b) => a.depth - b.depth)
+  const axes = (['y', 'z', 'x'] as const).filter((key) => camera.position[key] !== 0)
+  for (let i = 0; i < entries.length; i++)
+    for (let j = i + 1; j < entries.length; j++) {
+      const a = entries[i],
+        b = entries[j]
+      for (const k of axes) {
+        if (a.bounds.max[k] <= b.bounds.min[k] + 0.01) {
+          if (camera.position[k] > 0) b.prerequisites.add(a.i)
+          else a.prerequisites.add(b.i)
+          break
+        }
+        if (b.bounds.max[k] <= a.bounds.min[k] + 0.01) {
+          if (camera.position[k] > 0) a.prerequisites.add(b.i)
+          else b.prerequisites.add(a.i)
+          break
+        }
+      }
+    }
+  const ordered: typeof entries = []
+  while (entries.length) {
+    let index = entries.findIndex((e) => !e.prerequisites.size)
+    if (index < 0) index = 0
+    const [next] = entries.splice(index, 1)
+    ordered.push(next)
+    for (const e of entries) e.prerequisites.delete(next.i)
+  }
+  return ordered.map(({ solid, i }) => {
+    const matrix = new Matrix4().multiplyMatrices(camera.matrix, solid.object.matrixWorld)
+    const draw = (list: Vec[]) => path(list.map((p) => projectPoint(p, matrix)))
+    const faces = solid.faces.filter(
+      (f) =>
+        new Vector3(...f.normal).transformDirection(solid.object.matrixWorld).dot(camera.position) > 1e-6,
+    )
+    return {
+      id: solid.id,
+      key: i,
+      polygons: faces.map((f) => ({
+        shape: draw(f.points) + 'Z',
+        fill: f.fill,
+        details: f.detail.map((line) => ({ shape: draw(line.points), fill: line.fill, weight: line.weight })),
+      })),
+    }
+  })
+}
