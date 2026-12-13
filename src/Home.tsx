@@ -32,6 +32,7 @@ type FileAction = (file: FileRow) => void
 export type HomeProps = AccountProps & {
   files: FileRow[]
   refresh: () => void
+  refreshing?: boolean
   create: () => void
   sample: () => void
   openProject: FileAction
@@ -329,7 +330,13 @@ export function Home(props: HomeProps) {
             </small>
           </div>
           {ready && userId && (
-            <button title="Refresh projects" aria-label="Refresh projects" onClick={refresh}>
+            <button
+              title="Refresh projects"
+              aria-label="Refresh projects"
+              aria-busy={props.refreshing}
+              disabled={props.refreshing}
+              onClick={refresh}
+            >
               <RefreshCw />
             </button>
           )}

@@ -300,12 +300,41 @@ function App() {
       tell('Saved revision ' + data.revision)
     })
   }
+  const [requestId, reloadCards] = useState(0)
+  const [refreshing, reading] = useState(false)
   function refresh() {
-    if (user) run(async () => list((await request<{ projects: FileRow[] }>('/api/projects')).projects))
+    reloadCards((n) => n + 1)
   }
   useEffect(() => {
-    if (home && userId) refresh()
-  }, [home, userId])
+    if (!home || !userId) {
+      reading(false)
+      return
+    }
+    // Background listing must not block New project or the example. Drop
+    // late responses on navigation, sign-out or a newer refresh.
+    let current = true
+    reading(true)
+    request<{ projects: FileRow[] }>('/api/projects')
+      .then(({ projects }) => {
+        if (current) list(projects)
+      })
+      .catch((e) => {
+        if (!current) return
+        if (e instanceof ExpiredSession) {
+          identify(null)
+          list([])
+          historyRows([])
+          copied.current = undefined
+          tell('Your session expired. Sign in to reopen saved projects.')
+        } else tell('Could not refresh saved projects. Try Refresh projects.')
+      })
+      .finally(() => {
+        if (current) reading(false)
+      })
+    return () => {
+      current = false
+    }
+  }, [home, userId, requestId])
   function projects() {
     stop()
     open('')
@@ -349,7 +378,7 @@ function App() {
         project: { ...item.project, name },
         revision: duplicate ? undefined : file.revision,
       })
-      list((await request<{ projects: FileRow[] }>('/api/projects')).projects)
+      refresh()
       open('')
       tell(duplicate ? 'Copy saved' : 'Project renamed')
     })
@@ -528,6 +557,7 @@ function App() {
           {...account}
           files={files}
           refresh={refresh}
+          refreshing={refreshing}
           blocked={!!dialog}
           create={() => nameProject('New project')}
           sample={() => load(example())}
