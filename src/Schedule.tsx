@@ -1,0 +1,211 @@
+import type { ReactNode } from 'react'
+import type { Cable, End, Project } from './model'
+import { ANGLE_STEP, measure } from './geometry'
+import type { Measurement, Reach } from './geometry'
+import { analyze, resolveEnd } from './analysis'
+import { RouteFigure } from './RouteFigure'
+import './schedule.css'
+
+export type ScheduleSheet = 'schedule' | 'routing' | 'labels'
+export type ScheduleProps = {
+  project: Project
+  revision?: number
+  onSelect?: (id: string) => void
+  selected?: string
+  sheets?: ScheduleSheet[]
+}
+const sections: Record<ScheduleSheet,string> = {
+  schedule:'Cable schedule', routing:'Routing', labels:'Cable labels',
+}
+const terms:Record<Reach,string> = {fits:'Fits', tight:'Low slack', short:'Short',unknown:'Unknown'}
+const number = (mm:number|null) => mm != null && Number.isFinite(mm) ? String(Math.round(mm)) : '—'
+const metres = (mm:number|null) => mm != null && Number.isFinite(mm) ? (mm/1000).toFixed(3) : '—'
+const gap = (mm:number) => mm > 0 && mm < .5 ? '<1' : number(mm)
+
+function Sheet({project,revision,sheet,children}: ScheduleProps & {sheet:ScheduleSheet; children:ReactNode}) {
+  return (
+    <section className="ps-sheet" data-sheet={sheet}>
+      <div className="ps-heading">
+        <div>
+          <div className="ps-code">Patch / {project.name}</div>
+          <h2>{sections[sheet]}</h2>
+        </div>
+        <span className="ps-code">{revision ? 'Rev '+revision : 'Draft'}</span>
+      </div>
+      {project.cables.length ? children : <p>Connect two ports to include a cable on this sheet.</p>}
+    </section>
+  )
+}
+
+function CableId({cable,onSelect,selected}: Pick<ScheduleProps,'onSelect'|'selected'> & {cable:Cable}) {
+  return onSelect
+    ? <button type="button" className="ps-id" aria-pressed={selected===cable.id} onClick={() => onSelect(cable.id)}>{cable.id}</button>
+    : <strong className="ps-id">{cable.id}</strong>
+}
+
+function endpoint(p:Project,end:End) {
+  const {device,port}=resolveEnd(p,end)
+  return {
+    short:end.device+' / '+end.port,
+    label:(device?.name ?? end.device)+' · '+(port?.name ?? end.port),
+    connector:port?.connector || '?',
+    at:port?.at,
+  }
+}
+
+function ReachCell({m,c}: {m:Measurement;c:Cable}) {
+  return (
+    <td>
+      <strong className="ps-result" data-status={m.status}>{terms[m.status]}</strong>
+      {m.margin !== null && c.length !== null && <>
+        {m.status==='short' && <span>Short by {gap(m.worst-c.length)} mm</span>}
+        <span>{m.margin < 0 ? gap(-m.margin)+' mm needed' : '+'+number(m.margin)+' mm spare'}</span>
+      </>}
+    </td>
+  )
+}
+
+function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
+  const {project:p,rows}=props
+  return <>
+    <div className="ps-meta">
+      <span>{p.cables.length} {p.cables.length === 1 ? 'run' : 'runs'}</span>
+      <span>Desk {number(p.desk.min)}–{number(p.desk.max)} mm</span>
+      <span>Now {number(p.desk.height)} mm · {number(p.desk.angle)}°</span>
+    </div>
+    <div className="ps-scroll">
+      <table className="ps-table ps-list">
+        <colgroup>
+          <col style={{width:'10%'}}/><col style={{width:'24%'}}/><col style={{width:'11%'}}/>
+          <col style={{width:'13%'}}/><col style={{width:'10%'}}/><col style={{width:'13%'}}/><col style={{width:'19%'}}/>
+        </colgroup>
+        <thead><tr>
+          <th>Cable</th><th>Endpoints</th><th>Now<br/>m</th><th>Longest<br/>m</th>
+          <th>Slack<br/>mm</th><th>Installed<br/>m</th><th>At longest</th>
+        </tr></thead>
+        {rows.map(({c,m}) => {
+          const a = endpoint(p,c.from), b = endpoint(p,c.to)
+          const {issues}=analyze(p,c)
+          return <tbody key={c.id} data-selected={props.selected===c.id}>
+            <tr>
+              <td><CableId cable={c} {...props}/></td>
+              <td>
+                <strong>{c.name}</strong>
+                <span>{a.short} → {b.short}</span>
+                <span>{a.connector} → {b.connector}</span>
+              </td>
+              <td className="ps-num">{metres(m.current)}<span>{terms[m.currentStatus]}</span></td>
+              <td className="ps-num">{metres(m.worst)}</td>
+              <td className="ps-num">{number(c.slack)}</td>
+              <td className="ps-num">{metres(c.length)}</td>
+              <ReachCell c={c} m={m}/>
+            </tr>
+            <tr className="ps-detail">
+              <td/>
+              <td colSpan={6}>
+                {Number.isFinite(m.worst) ? <>
+                  Peak at {number(m.height)} mm · {number(m.angle)}° &nbsp; / &nbsp;
+                  Allow {metres(m.worst+c.slack)} m with slack
+                </> : 'Route incomplete'}
+                {issues.map((issue,i) => <span key={i}>{issue.message}</span>)}
+              </td>
+            </tr>
+          </tbody>
+        })}
+      </table>
+    </div>
+    <div className="ps-notes">
+      <p><strong>Reading the results.</strong> Short by measures the physical gap. Needed includes service slack.
+        Low slack means the cable reaches without the full allowance. A dash indicates missing data.</p>
+      <p><strong>Estimate.</strong> Straight segments between points. Desk travel limits and arm rotation
+        from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. Verify clearance and bends on site.</p>
+      <p><strong>Capabilities.</strong> Signal, data rate and power requirements remain unconfirmed.
+        Matching connectors alone cannot establish support.</p>
+    </div>
+  </>
+}
+
+function movement(p:Project,parent:string) {
+  const seen = new Set<string>()
+  while (parent !== 'desk' && parent !== 'floor') {
+    const d = p.devices.find(item => item.id===parent)
+    if (!d || seen.has(parent)) return 'Unknown'
+    if (d.kind === 'arm') return 'Arm'
+    seen.add(parent)
+    parent=d.parent
+  }
+  return parent === 'desk' ? 'Desk' : 'Fixed'
+}
+
+function RouteCard({row, ...props}: ScheduleProps & {row: Row}) {
+  const {c,m}=row
+  const project=props.project
+  const posed={...project,desk:{...project.desk,height:m.height,angle:m.angle}}
+  function socket(end:End) {
+    const {label,at}=endpoint(project,end)
+    return {name:label,parent:end.device,at}
+  }
+  const nodes = [socket(c.from),...c.anchors,socket(c.to)]
+  return (
+    <div className="ps-route" data-selected={props.selected===c.id}>
+      <div className="ps-top">
+        <CableId cable={c} {...props}/>
+        <strong>{c.name}</strong>
+        <span>{number(m.height)} mm · {number(m.angle)}° · {metres(m.worst)} m</span>
+      </div>
+      {Number.isFinite(m.worst) && <div className="ps-views">
+        {(['Front','Side'] as const).map(plane => <div key={plane}>
+          <RouteFigure project={posed} cable={c} plane={plane}/>
+          <div className="ps-code">{plane}</div>
+        </div>)}
+      </div>}
+      <table className="ps-table ps-stops">
+        <thead><tr><th>#</th><th>Attachment</th><th>Owner</th><th>Motion</th><th>Local X / Y / Z · mm</th></tr></thead>
+        <tbody>{nodes.map(({name,parent,at},i) =>
+          <tr key={i}>
+            <td className="ps-num">{i+1}</td><td>{name}</td><td>{parent}</td><td>{movement(project,parent)}</td>
+            <td className="ps-num">{at ? at.map(number).join(' / ') : '—'}</td>
+          </tr>)}</tbody>
+      </table>
+    </div>
+  )
+}
+
+function Labels({project:p}: ScheduleProps) {
+  return <>
+    <div className="ps-notes">
+      <p>Print at actual size (100%). Check the line below with a ruler. Cut along the borders.
+        Each tag names the opposite end. Attach the left tag at the first endpoint in the schedule.</p>
+      <div className="ps-scale">50 mm</div>
+    </div>
+    {p.cables.map(c =>
+      <div className="ps-pair" key={c.id}>
+        {[c.to,c.from].map((end,i) => {
+          const {short,label}=endpoint(p,end)
+          return <div key={i} className="ps-tag">
+            <strong>{c.id}</strong>
+            <div><b>→ {short}</b><span>{label}</span></div>
+          </div>
+        })}
+      </div>
+    )}
+  </>
+}
+
+type Row = { c:Cable; m:Measurement }
+
+export default function Schedule(props: ScheduleProps) {
+  const {project, sheets=['schedule','routing','labels']}=props
+  const rows = project.cables.map(c => ({c,m:measure(project,c)}))
+  return <div className="ps-packet">
+    {sheets.map(sheet => <Sheet key={sheet} sheet={sheet} {...props}>
+      {sheet === 'schedule' && <ScheduleTable rows={rows} {...props}/>}
+      {sheet === 'routing' && <>
+        <p className="ps-guide">X-ray at the longest sampled pose. Follow numbered points in order.
+          Arm points rotate with the joint. Offsets are relative to each owner.</p>
+        {rows.map(row => <RouteCard key={row.c.id} row={row} {...props}/>)}
+      </>}
+      {sheet === 'labels' && <Labels {...props}/>}
+    </Sheet>)}
+  </div>
+}
