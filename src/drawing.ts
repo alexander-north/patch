@@ -1,7 +1,7 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import type { Solid } from './stock'
-import { ANGLE_STEP, route, world } from './geometry'
+import { travel } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
@@ -28,29 +28,50 @@ export function projection(project: Project, view: View, w: number, h: number, s
       include([x, 0, z])
       include([x, max, z])
     }
-  // Include full travel in the fitted drawing. The floor must not drift during motion.
-  const rotating = new Set(project.devices.filter(d=>d.kind==='arm').map(d=>d.id))
-  for(let size=-1;size!==rotating.size;){
-    size=rotating.size
-    for(const d of project.devices) if(rotating.has(d.parent))rotating.add(d.id)
-  }
-  for(let angle=rotating.size?-60:0; angle<=(rotating.size?60:0); angle+=ANGLE_STEP){
-    const raised = { ...project, desk: { ...project.desk, height: max, angle } }
-    const lowered = { ...raised, desk: { ...raised.desk, height: project.desk.min } }
-    for (const cable of project.cables) {
-      if(angle && !rotating.has(cable.from.device)&&!rotating.has(cable.to.device)&&!cable.anchors.some(a=>rotating.has(a.parent)))continue
-      for (const pose of [lowered, raised]) for (const point of route(pose, cable)) include(point)
+  // Bound each point independently rather than enumerating combinations of
+  // arms. The fitted camera stays fixed even while a secondary arm is moving.
+  function includeTravel(parent: string, at: Vec) {
+    const motion = travel(project, parent, at)
+    if (!motion) return
+    const { x, y, z, lifts, offsets } = motion
+    for (let axis = 0; axis < 2; axis++) {
+      const m = px.elements,
+        u = m[axis],
+        v = m[4 + axis],
+        w = m[8 + axis]
+      const origin = m[12 + axis] + u * x + v * y + w * z
+      let low = origin,
+        high = origin
+      if (lifts) {
+        low += Math.min(v * project.desk.min, v * max)
+        high += Math.max(v * project.desk.min, v * max)
+      }
+      // A rotated offset projects to a*cos(t)+b*sin(t). Extrema lie at the
+      // endpoints or at the positive and negative peaks. For nested arms,
+      // summing separate envelopes gives a conservative bound.
+      for (const [i, [dx, dz]] of offsets.entries()) {
+        const a = u * dx + w * dz,
+          b = u * dz - w * dx
+        const amplitude = Math.hypot(a, b)
+        const span = ((offsets.length - i) * Math.PI) / 3
+        const peak = Math.abs(Math.atan2(b, a))
+        low += Math.PI - peak <= span ? -amplitude : a * Math.cos(span) - Math.abs(b) * Math.sin(span)
+        high += peak <= span ? amplitude : a * Math.cos(span) + Math.abs(b) * Math.sin(span)
+      }
+      bounds.min.setComponent(axis, Math.min(bounds.min.getComponent(axis), low))
+      bounds.max.setComponent(axis, Math.max(bounds.max.getComponent(axis), high))
     }
-    for (const device of project.devices) {
-      if(angle && !rotating.has(device.id))continue
-      const [dx, dy, dz] = device.size
-      for (const sx of [-0.5, 0.5])
-        for (const sz of [-0.5, 0.5]){
-          include(world(lowered,device.id,[sx*dx,0,sz*dz]))
-          include(world(raised,device.id,[sx*dx,dy,sz*dz]))
-        }
-    }
   }
+  for (const device of project.devices) {
+    const [dx, dy, dz] = device.size
+    const halfWidth = device.kind === 'arm' ? 0.75 * dx : dx / 2
+    const depths = device.kind === 'arm' ? [-Math.max(0.75 * dx, dz / 2), dz] : [-dz / 2, dz / 2]
+    for (const x of [-halfWidth, halfWidth])
+      for (const z of depths) for (const y of [0, dy]) includeTravel(device.id, [x, y, z])
+    for (const port of device.ports) includeTravel(device.id, port.at)
+  }
+  for (const cable of project.cables)
+    for (const anchor of cable.anchors) includeTravel(anchor.parent, anchor.at)
   const centre = bounds.getCenter(new Vector3())
   const extents = bounds.getSize(new Vector3())
   const fitted = Math.max(0.005, Math.min((w - 58) / extents.x, (h - 88) / extents.y))
