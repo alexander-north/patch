@@ -2,10 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
-import { route, world } from './geometry'
+import { measure, route, world } from './geometry'
 import { initialCamera, path, projection, surfaces } from './drawing'
 import type { CameraState, Point } from './drawing'
 import { stock } from './stock'
+import { moved } from './placement'
 import './workspace.css'
 
 const views: View[] = ['Front', 'Back', 'Side', 'Perspective']
@@ -72,7 +73,14 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
     C = p([w / 2, 0, -d / 2])
   const showSelection = selected && selected !== 'desk'
   const wires = [...project.cables].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
-  const layers = useMemo(() => surfaces(solids, camera), [solids, camera])
+  const layers = useMemo(() => {
+    const result = surfaces(solids, camera)
+    if (xray) {
+      const trays = new Set(project.devices.filter((d) => d.kind === 'tray').map((d) => d.id))
+      result.sort((a, b) => Number(trays.has(a.id)) - Number(trays.has(b.id)))
+    }
+    return result
+  }, [solids, camera, xray, project.devices])
   const heightBase: Vec = side ? [w / 2, 0, d / 2] : [(-right * w) / 2, 0, d / 2]
   const left: Point = side ? B : A,
     rightEnd: Point = side ? C : B
@@ -108,17 +116,20 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
       </g>
       <g strokeLinejoin="round" strokeLinecap="round">
         {layers.map(({ id, key, polygons }) => {
+          const device = project.devices.find((item) => item.id === id)
           const active = showSelection && selected === id && !print
-          const faded = xray && !active && project.devices.find((item) => item.id === id)?.kind !== 'tray'
+          const faded = xray && !active && device?.kind !== 'tray'
           return (
             <g
               key={key}
               data-id={id}
               opacity={faded ? 0.3 : 1}
               className="pw-solid"
+              pointerEvents={xray && id === 'desk' ? 'none' : undefined}
               stroke={active ? colors : graphite}
               strokeWidth={active ? 1.65 : 1.02}
             >
+              <title>{device ? device.id + ' · ' + device.name + ' · drag to move' : 'Standing desk'}</title>
               {polygons.map((face, i) => (
                 <g key={i}>
                   <path d={face.shape} fill={active ? '#fff2df' : face.fill} />
@@ -166,7 +177,8 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
           const color = active ? colors : graphite
           return (
             <g key={cable.id} data-id={cable.id} className="pw-cable" stroke={color} fill="none">
-              <path d={line} stroke="transparent" strokeWidth="12" />
+              <title>{cable.id + ' · ' + cable.name}</title>
+              <path d={line} stroke="transparent" strokeWidth="9" />
               <path d={line} stroke={paper} strokeWidth={active ? 5 : 3} />
               <path d={line} strokeWidth={active ? 2.9 : 1.7} strokeDasharray={active ? undefined : '6 3'} />
               {points.map(([x, y], i) => {
@@ -200,7 +212,7 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
                     ) : (
                       <circle r={active ? 4 : 3} fill={paper} strokeWidth={active ? 2 : 1.3} />
                     )}
-                    {print && !end && (
+                    {print && xray && active && !end && (
                       <text y="-7" fontSize="11" fill={graphite} stroke="none" textAnchor="middle">
                         {i}
                       </text>
@@ -227,10 +239,77 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
   )
 }
 
+// Arrange leader labels in two columns outside the drawing. Preserve their
+// vertical order so that a group of nearby sockets remains distinguishable.
+function Leaders({
+  project,
+  camera,
+  width,
+  height,
+}: {
+  project: Project
+  camera: ReturnType<typeof projection>
+  width: number
+  height: number
+}) {
+  const labels = project.devices.map((device) => ({
+    id: device.id,
+    point: camera.point(world(project, device.id, [0, device.size[1] / 2, 0])),
+  }))
+  for (const cable of project.cables) {
+    const points = route(project, cable).map(camera.point)
+    if (points.length < 2) continue
+    let max = -1,
+      point: Point = points[0]
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i],
+        [a, b] = points[i - 1]
+      const len = Math.hypot(x - a, y - b)
+      if (len > max) {
+        max = len
+        point = [(x + a) / 2, (y + b) / 2]
+      }
+    }
+    labels.push({ id: cable.id, point })
+  }
+  const valid = labels.filter((l) => l.point.every(Number.isFinite))
+  return (
+    <g fontFamily="IBM Plex Mono, monospace" fontSize="14" fill={graphite}>
+      {[true, false].map((left) => {
+        const side = valid
+          .filter((l) => l.point[0] < width / 2 === left)
+          .sort((a, b) => a.point[1] - b.point[1])
+        const step = Math.min(23, (height - 32) / Math.max(1, side.length - 1))
+        let last = 16 - step
+        return side.map(({ id, point: [x, y] }, i) => {
+          const labelY = Math.max(last + step, Math.min(height - 16 - (side.length - 1 - i) * step, y))
+          const labelX = left ? 48 : width - 48
+          last = labelY
+          const line = path([
+            [labelX, labelY],
+            [labelX + (left ? 21 : -21), labelY],
+            [x, y],
+          ])
+          return (
+            <g key={id}>
+              <path d={line} fill="none" stroke="white" strokeWidth="2.25" />
+              <path d={line} fill="none" stroke={graphite} strokeWidth=".8" />
+              <circle cx={x} cy={y} r="2.5" fill={graphite} stroke="white" />
+              <text x={labelX + (left ? -5 : 5)} y={labelY + 5} textAnchor={left ? 'end' : 'start'}>
+                {id}
+              </text>
+            </g>
+          )
+        })
+      })}
+    </g>
+  )
+}
+
 export function WorkspaceSheet({ project, view, xray = false, selected = '' }: SheetProps) {
   const w = 700,
     h = 540
-  const camera = projection(project, view, w, h)
+  const camera = projection(project, view, w - 140, h, { zoom: 1, pan: [70, 0] })
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -250,47 +329,9 @@ export function WorkspaceSheet({ project, view, xray = false, selected = '' }: S
         solids={stock(project)}
         print
       />
+      <Leaders project={project} camera={camera} width={w} height={h} />
     </svg>
   )
-}
-
-function localDelta(project: Project, parent: string, delta: Vec): Vec {
-  const center = world(project, parent, [0, 0, 0])
-  const forward = world(project, parent, [0, 0, 1])
-  const c = forward[2] - center[2],
-    s = forward[0] - center[0]
-  return [delta[0] * c - delta[2] * s, delta[1], delta[0] * s + delta[2] * c]
-}
-function clamp(x: number, max: number) {
-  const limit = Math.max(max, 0)
-  return Math.max(-limit, Math.min(limit, x))
-}
-function moved(p: Project, id: string, clip: number | undefined, delta: Vec): Project {
-  function offset(parent: string, at: Vec): Vec {
-    const d = localDelta(p, parent, delta)
-    return [Math.round(at[0] + d[0]), Math.round(at[1] + d[1]), Math.round(at[2] + d[2])]
-  }
-  if (clip != null)
-    return {
-      ...p,
-      cables: p.cables.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              anchors: c.anchors.map((a, i) => (i === clip ? { ...a, at: offset(a.parent, a.at) } : a)),
-            }
-          : c,
-      ),
-    }
-  const device = p.devices.find((d) => d.id === id)
-  if (!device) return p
-  const mount = p.devices.find((d) => d.id === device.parent && d.kind === 'arm') ?? device
-  const at = offset(mount.parent, mount.at)
-  if (mount.parent === 'desk') {
-    at[0] = clamp(at[0], (p.desk.width - mount.size[0]) / 2)
-    at[2] = clamp(at[2], (p.desk.depth - (mount.kind === 'arm' ? mount.size[0] : mount.size[2])) / 2)
-  }
-  return { ...p, devices: p.devices.map((d) => (d === mount ? { ...d, at } : d)) }
 }
 
 type Drag = {
@@ -304,7 +345,13 @@ type Drag = {
   state: CameraState
   result?: Project
 }
-type PaneProps = WorkspaceProps & { solids: ReturnType<typeof stock>; index: number; view: View }
+type PaneProps = WorkspaceProps & {
+  solids: ReturnType<typeof stock>
+  index: number
+  view: View
+  fit: Project
+  refit: (p: Project) => void
+}
 
 function Pane({
   project,
@@ -313,6 +360,8 @@ function Pane({
   xray,
   index,
   solids,
+  fit,
+  refit,
   selected,
   onChange,
   onSelect,
@@ -330,10 +379,7 @@ function Pane({
     observer.observe(wrap.current!)
     return () => observer.disconnect()
   }, [])
-  const camera = useMemo(
-    () => projection(project, view, width, height, state),
-    [project, view, width, height, state],
-  )
+  const camera = useMemo(() => projection(fit, view, width, height, state), [fit, view, width, height, state])
   function zoom(factor: number, focus?: Point) {
     setState((old) => {
       const zoom = Math.max(0.4, Math.min(6, old.zoom * factor))
@@ -383,6 +429,9 @@ function Pane({
 
   const Expand = layout === 'single' ? Minimize2 : Maximize2
   const expandTitle = layout === 'single' ? 'Restore panes' : 'Expand pane'
+  const cable = project.cables.find((c) => c.id === selected)
+  const reach = cable && measure(project, cable)
+  const statuses = { short: 'Short', tight: 'Needs slack', fits: 'Fits', unknown: 'Unknown' }
   return (
     <div className="pw-pane" ref={wrap}>
       <svg
@@ -428,11 +477,30 @@ function Pane({
       >
         <Expand size={15} />
       </button>
+      {cable && reach && width > 210 && height > 180 && (
+        <div
+          className={'pw-reach pw-' + reach.currentStatus}
+          aria-label="Selected cable at the current desk height and arm angle"
+        >
+          <b>{cable.id}</b>
+          {Number.isFinite(reach.current) && width > 295 && (
+            <span>{(reach.current / 1000).toFixed(2)} m</span>
+          )}
+          <span>{statuses[reach.currentStatus]}</span>
+        </div>
+      )}
       <div className="pw-zoom">
         <button aria-label="Zoom out" title="Zoom out" onClick={() => zoom(0.8)}>
           <Minus size={14} />
         </button>
-        <button aria-label="Fit view" title="Fit view" onClick={() => setState(initialCamera)}>
+        <button
+          aria-label="Fit view"
+          title="Fit view"
+          onClick={() => {
+            refit(project)
+            setState(initialCamera)
+          }}
+        >
           <Scan size={14} />
         </button>
         <button aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}>
@@ -446,10 +514,27 @@ function Pane({
 export default function Workspace(props: WorkspaceProps) {
   const solids = useMemo(() => stock(props.project), [props.project])
   const count = props.layout === 'grid' ? 4 : props.layout === 'single' ? 1 : 2
+  // Retain the fitted bounds while dragging. Fitting every pointer update would
+  // move the camera in the opposite direction when dragging an outer object.
+  const [dragged, setDragged] = useState<{ fit: Project; document: Project }>()
+  const fit = dragged?.document === props.project ? dragged.fit : props.project
+  function onChange(project: Project, transient?: boolean) {
+    setDragged({ fit, document: project })
+    props.onChange(project, transient)
+  }
   return (
     <div className={'workspace pw-board pw-' + props.layout}>
       {Array.from({ length: count }, (_, i) => (
-        <Pane key={i} {...props} index={i} view={props.views[i] || views[i]} solids={solids} />
+        <Pane
+          key={i}
+          {...props}
+          fit={fit}
+          refit={() => setDragged(undefined)}
+          onChange={onChange}
+          index={i}
+          view={props.views[i] || views[i]}
+          solids={solids}
+        />
       ))}
     </div>
   )

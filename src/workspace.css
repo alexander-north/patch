@@ -17,6 +17,7 @@
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 .pw-board .pw-pane {
+  container-type: inline-size;
   position: relative;
   overflow: hidden;
   min-width: 0;
@@ -112,4 +113,57 @@
 .pw-board .pw-view:hover {
   background: #f3f2ec;
   color: #171a14;
+}
+
+.pw-board .pw-reach {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  max-width: calc(100% - 125px);
+  height: 29px;
+  box-sizing: border-box;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font:
+    500 11px 'IBM Plex Mono',
+    monospace;
+  padding: 0 8px;
+  border: 1px solid #d6d6cd;
+  background: #fffefaed;
+  border-radius: 6px;
+  color: #414341;
+  pointer-events: none;
+}
+.pw-board .pw-reach b {
+  color: #bc441c;
+}
+.pw-board .pw-reach span:last-child {
+  font:
+    600 11px 'Inter Variable',
+    Inter,
+    system-ui,
+    sans-serif;
+}
+.pw-board .pw-reach.pw-fits span:last-child {
+  color: #336149;
+}
+.pw-board .pw-reach.pw-tight span:last-child {
+  color: #8c570e;
+}
+.pw-board .pw-reach.pw-short span:last-child {
+  color: #ac341f;
+}
+.pw-board .pw-solid:not([data-id='desk']):hover {
+  stroke: #b04924;
+}
+.pw-board .pw-cable:hover {
+  stroke: #b04924;
+}
+@container (max-width: 285px) {
+  .pw-board .pw-reach {
+    gap: 5px;
+  }
 }
