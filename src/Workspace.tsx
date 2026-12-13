@@ -4,6 +4,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
 import { measure, cableLine, world } from './geometry'
+import { ReachSummary } from './ui'
 import { CableTubes } from './CableTubes'
 import { Handles, pullDesk } from './Handles'
 import { addOnLine, snapClip } from './snapping'
@@ -449,7 +450,6 @@ function Pane({
   const expandTitle = layout === 'single' ? 'Restore panes' : 'Expand pane'
   const cable = project.cables.find((c) => c.id === selected)
   const reach = cable && measure(project, cable)
-  const statuses = { short: 'Short', tight: 'Needs slack', fits: 'Fits', unknown: 'Unknown' }
   return (
     <div className="pw-pane" ref={wrap}>
       <svg
@@ -529,15 +529,12 @@ function Pane({
         <Expand size={15} />
       </button>
       {cable && reach && width > 210 && height > 180 && (
-        <div
-          className={'pw-reach pw-' + reach.currentStatus}
-          aria-label="Selected cable at the current desk height and arm angle"
-        >
+        <div className="pw-reach">
           <b>{cable.id}</b>
           {Number.isFinite(reach.current) && width > 295 && (
             <span>{(reach.current / 1000).toFixed(2)} m</span>
           )}
-          <span>{statuses[reach.currentStatus]}</span>
+          <ReachSummary m={reach} />
         </div>
       )}
       <div className="pw-zoom">
