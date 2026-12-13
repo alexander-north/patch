@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { motion } from './motion'
+import { ViewTransition, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
@@ -473,7 +474,9 @@ function Pane({
             e.clientY - rect.top,
           ])
           if (next !== cable)
-            onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) })
+            motion(() =>
+              onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) }),
+            )
         }}
         onPointerMove={move}
         onPointerUp={finish}
@@ -496,8 +499,11 @@ function Pane({
         aria-label={'View ' + (index + 1)}
         value={view}
         onChange={(e) => {
-          setState(initialCamera)
-          onView(index, e.target.value as View)
+          const next = e.target.value as View
+          motion(() => {
+            setState(initialCamera)
+            onView(index, next)
+          })
         }}
       >
         {views.map((value) => (
@@ -535,20 +541,22 @@ function Pane({
         </div>
       )}
       <div className="pw-zoom">
-        <button aria-label="Zoom out" title="Zoom out" onClick={() => zoom(0.8)}>
+        <button aria-label="Zoom out" title="Zoom out" onClick={() => motion(() => zoom(0.8))}>
           <Minus size={14} />
         </button>
         <button
           aria-label="Fit view"
           title="Fit view"
           onClick={() => {
-            refit(project)
-            setState(initialCamera)
+            motion(() => {
+              refit(project)
+              setState(initialCamera)
+            })
           }}
         >
           <Scan size={14} />
         </button>
-        <button aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}>
+        <button aria-label="Zoom in" title="Zoom in" onClick={() => motion(() => zoom(1.25))}>
           <Plus size={14} />
         </button>
       </div>
@@ -570,16 +578,17 @@ export default function Workspace(props: WorkspaceProps) {
   return (
     <div className={'workspace pw-board pw-' + props.layout}>
       {Array.from({ length: count }, (_, i) => (
-        <Pane
-          key={i}
-          {...props}
-          fit={fit}
-          refit={() => setDragged(undefined)}
-          onChange={onChange}
-          index={i}
-          view={props.views[i] || views[i]}
-          solids={solids}
-        />
+        <ViewTransition enter="appear" exit="disappear" key={i}>
+          <Pane
+            {...props}
+            fit={fit}
+            refit={() => setDragged(undefined)}
+            onChange={onChange}
+            index={i}
+            view={props.views[i] || views[i]}
+            solids={solids}
+          />
+        </ViewTransition>
       ))}
     </div>
   )

@@ -1,4 +1,5 @@
-import { useRef, type ReactNode } from 'react'
+import { reducedMotion } from './motion'
+import { ViewTransition, useRef, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 export function Visibility({
   name,
@@ -13,18 +14,20 @@ export function Visibility({
 }) {
   const title = (muted ? 'Show ' : 'Hide ') + name
   return (
-    <div className={'list-row' + (muted ? ' ghost' : '')}>
-      {children}
-      <button
-        className="visibility"
-        aria-label={title}
-        aria-pressed={muted}
-        title={title}
-        onClick={toggle}
-      >
-        {muted ? <EyeOff /> : <Eye />}
-      </button>
-    </div>
+    <ViewTransition update="row-motion" enter="appear" exit="disappear">
+      <div className={'list-row' + (muted ? ' ghost' : '')}>
+        {children}
+        <button
+          className="visibility"
+          aria-label={title}
+          aria-pressed={muted}
+          title={title}
+          onClick={toggle}
+        >
+          {muted ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
+    </ViewTransition>
   )
 }
 
@@ -42,6 +45,7 @@ export function Divider({ side, label }: { side?: 'left' | 'right'; label: strin
       : Math.max(90, el.parentElement!.clientHeight - 120)
     const min = side ? (side === 'right' ? 250 : 196) : 65
     const size = Math.max(min, Math.min(max, next))
+    if (!side) target.getAnimations().forEach((a) => a.cancel())
     if (side) target.style.width = size + 'px'
     else {
       target.style.flex = '0 0 ' + size + 'px'
@@ -74,7 +78,19 @@ export function Divider({ side, label }: { side?: 'left' | 'right'; label: strin
       onLostPointerCapture={() => {
         drag.current = undefined
       }}
-      onDoubleClick={(e) => area(e.currentTarget).removeAttribute('style')}
+      onDoubleClick={(e) => {
+        const target = area(e.currentTarget)
+        const from = target.offsetHeight
+        target.removeAttribute('style')
+        e.currentTarget.removeAttribute('aria-valuenow')
+        if (!side && !reducedMotion()) {
+          const to = target.offsetHeight
+          target.animate(
+            [from, to].map((size) => ({ height: size + 'px', flexBasis: size + 'px' })),
+            { duration: 420, easing: 'ease-in-out' },
+          )
+        }
+      }}
       onKeyDown={(e) => {
         const sign = side === 'right' ? -1 : 1
         const item = area(e.currentTarget)
