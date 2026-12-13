@@ -1,0 +1,379 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { Hono } from 'hono'
+import { generateKeyPair, exportJWK, SignJWT } from 'jose'
+import api, { type Bindings } from '../worker/api'
+import type { Project } from '../src/model'
+
+// Execute the production migration and queries in SQLite, adapting only D1's result shape.
+function database(sql: DatabaseSync) {
+  sql.exec(
+    readFileSync(
+      new URL('../migrations/0001_patch.sql', import.meta.url),
+      'utf8',
+    ),
+  )
+  return {
+    prepare(query: string) {
+      const statement = sql.prepare(query)
+      let values: SQLInputValue[] = []
+      return {
+        bind(...params: SQLInputValue[]) {
+          values = params
+          return this
+        },
+        async run() {
+          return { meta: statement.run(...values) }
+        },
+        async first() {
+          return statement.get(...values) ?? null
+        },
+        async all() {
+          return { results: statement.all(...values) }
+        },
+      }
+    },
+    async batch(ops: { run: () => Promise<unknown> }[]) {
+      sql.exec('BEGIN')
+      try {
+        for (const op of ops) await op.run()
+        sql.exec('COMMIT')
+      } catch (e) {
+        sql.exec('ROLLBACK')
+        throw e
+      }
+    },
+  } as unknown as D1Database
+}
+
+const project: Project = {
+  version: 1,
+  name: 'Test desk',
+  diagram: { pc: [21, 44] },
+  desk: {
+    width: 1800,
+    height: 750,
+    min: 600,
+    max: 1200,
+    thickness: 30,
+    depth: 800,
+    angle: 0,
+  },
+  devices: [
+    {
+      id: 'pc',
+      name: 'PC',
+      parent: 'floor',
+      at: [0, 0, 0],
+      kind: 'tower',
+      size: [250, 400, 350],
+      ports: [
+        {
+          id: 'dp',
+          name: 'DisplayPort',
+          connector: 'DP',
+          role: 'out',
+          at: [0, 345, -160],
+        },
+      ],
+    },
+    {
+      id: 'lcd',
+      name: 'Screen',
+      parent: 'desk',
+      at: [0, 0, 0],
+      kind: 'monitor',
+      size: [500, 350, 30],
+      ports: [
+        {
+          id: 'dp',
+          name: 'DisplayPort',
+          connector: 'DP',
+          role: 'in',
+          at: [0, 15, -15],
+        },
+      ],
+    },
+  ],
+  cables: [
+    {
+      id: 'C01',
+      name: 'Display cable',
+      from: { device: 'pc', port: 'dp' },
+      to: { device: 'lcd', port: 'dp' },
+      anchors: [{ id: 'A1', name: 'Clip', parent: 'desk', at: [15, -30, -80] }],
+      length: null,
+      slack: 150,
+    },
+  ],
+}
+
+const origin = 'https://planner.example'
+const issuer = 'https://accounts.example/auth'
+const app = new Hono<{ Bindings: Bindings }>()
+app.route('/', api)
+async function setup(t: TestContext) {
+  const sql = new DatabaseSync(':memory:')
+  t.after(() => sql.close())
+  const env: Bindings = {
+    DB: database(sql),
+    APP_ORIGIN: origin,
+    ISSUER: issuer,
+    CLIENT_ID: 'test',
+    CLIENT_SECRET: 'sample',
+    SESSION_SECRET: 'A'.repeat(43),
+  }
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA')
+  const jwk = await exportJWK(publicKey)
+  let nonce = '',
+    challenge = '',
+    subject = 'owner'
+  const fetchMock = t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string, init: RequestInit) => {
+      assert.equal(init.redirect, 'manual')
+      if (input === issuer + '/.well-known/openid-configuration')
+        return Response.json({
+          issuer,
+          authorization_endpoint: issuer + '/authorize',
+          token_endpoint: issuer + '/token',
+          jwks_uri: issuer + '/keys',
+        })
+      if (input === issuer + '/keys') return Response.json({ keys: [jwk] })
+      assert.equal(input, issuer + '/token')
+      assert.equal(init.method, 'POST')
+      assert.equal(
+        new Headers(init.headers).get('authorization'),
+        'Basic ' + btoa('test:sample'),
+      )
+      const params = new URLSearchParams(String(init.body))
+      assert.equal(params.get('redirect_uri'), origin + '/auth/callback')
+      assert.equal(
+        createHash('sha256')
+          .update(params.get('code_verifier')!)
+          .digest('base64url'),
+        challenge,
+      )
+      const token = await new SignJWT({ nonce })
+        .setProtectedHeader({ alg: 'EdDSA' })
+        .setIssuer(issuer)
+        .setSubject(subject)
+        .setAudience('test')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(privateKey)
+      return Response.json({ id_token: token })
+    },
+  )
+  async function request(
+    url: string,
+    cookie = '',
+    method = 'GET',
+    data?: unknown,
+    from = origin,
+  ) {
+    return app.request(
+      origin + url,
+      {
+        method,
+        headers: { cookie, origin: from, 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      },
+      env,
+    )
+  }
+  async function start() {
+    const response = await request('/auth/login?prompt=login')
+    assert.equal(response.status, 302)
+    assert.match(response.headers.get('cache-control')!, /no-store/)
+    const url = new URL(response.headers.get('location')!)
+    assert.equal(url.origin + url.pathname, issuer + '/authorize')
+    assert.equal(url.searchParams.get('prompt'), 'login')
+    assert.equal(url.searchParams.get('scope'), 'openid')
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+    challenge = url.searchParams.get('code_challenge')!
+    nonce = url.searchParams.get('nonce')!
+    const browser = response.headers.get('set-cookie')!.split(';')[0]
+    return {
+      browser,
+      callback:
+        '/auth/callback?code=sample&state=' + url.searchParams.get('state'),
+    }
+  }
+  async function login(user = 'owner') {
+    subject = user
+    const { browser, callback } = await start()
+    const response = await request(callback, browser)
+    assert.equal(response.headers.get('location'), '/?auth=ok')
+    const cookie = response.headers
+      .getSetCookie()
+      .find((s) => s.startsWith('__Host-patch-session='))!
+    for (const attr of ['HttpOnly', 'Secure', 'Path=/', 'SameSite=Lax'])
+      assert.ok(cookie.includes(attr))
+    return cookie.split(';')[0]
+  }
+  return {
+    sql,
+    request,
+    start,
+    login,
+    fetchMock,
+    wrongNonce: () => {
+      nonce = 'different'
+    },
+  }
+}
+
+test('OIDC binds browser, state and nonce, rejects replay, expires and revokes sessions', async (t) => {
+  const { request, sql, start, login, fetchMock, wrongNonce } = await setup(t)
+  assert.deepEqual(await (await request('/api/me')).json(), { user: null })
+  const { browser, callback } = await start()
+  for (const [url, token] of [
+    [callback, ''],
+    [callback + 'x', browser],
+    [callback + '&state=duplicate', browser],
+  ]) {
+    const denied = await request(url, token)
+    assert.equal(denied.headers.get('location'), '/?auth=error')
+  }
+  assert.equal(fetchMock.mock.callCount(), 1)
+  wrongNonce()
+  const denied = await request(callback, browser)
+  assert.equal(denied.headers.get('location'), '/?auth=error')
+  assert.equal(
+    denied.headers
+      .getSetCookie()
+      .some((s) => s.startsWith('__Host-patch-session=')),
+    false,
+  )
+  const count = fetchMock.mock.callCount()
+  await request(callback, browser)
+  assert.equal(fetchMock.mock.callCount(), count)
+  const cookie = await login()
+  const before = (await (await request('/api/me', cookie)).json()) as {
+    user: { id: string }
+  }
+  assert.ok(before.user.id)
+  assert.equal(
+    (
+      await request(
+        '/auth/logout',
+        cookie,
+        'POST',
+        undefined,
+        'https://elsewhere.example',
+      )
+    ).status,
+    403,
+  )
+  assert.deepEqual(await (await request('/api/me', cookie)).json(), before)
+  assert.equal((await request('/auth/logout', cookie, 'POST')).status, 200)
+  assert.deepEqual(await (await request('/api/me', cookie)).json(), {
+    user: null,
+  })
+  const fresh = await login()
+  assert.deepEqual(await (await request('/api/me', fresh)).json(), before)
+  sql.exec('UPDATE sessions SET expires=0')
+  assert.deepEqual(await (await request('/api/me', fresh)).json(), {
+    user: null,
+  })
+})
+
+test('project snapshots survive sign-in, writes require ownership and a matching revision', async (t) => {
+  const { request, login, sql } = await setup(t)
+  const list = '/api/projects'
+  assert.equal((await request(list)).status, 401)
+  const owner = await login()
+  const other = await login('second')
+  assert.equal(
+    (
+      await request(
+        list,
+        owner,
+        'POST',
+        { project },
+        'https://elsewhere.example',
+      )
+    ).status,
+    403,
+  )
+  const create = await request(list, owner, 'POST', { project })
+  assert.equal(create.status, 201)
+  const { id, revision } = (await create.json()) as {
+    id: string
+    revision: number
+  }
+  assert.equal(revision, 1)
+  const target = list + '/' + id
+  assert.deepEqual(await (await request(list, other)).json(), { projects: [] })
+  assert.equal((await request(target, other)).status, 404)
+  assert.equal(
+    (await request(target, other, 'PUT', { revision, project })).status,
+    404,
+  )
+  assert.deepEqual(await (await request(target, owner)).json(), {
+    id,
+    revision,
+    project,
+  })
+  const update = { ...project, name: 'Second revision' }
+  const saved = await request(target, owner, 'PUT', {
+    revision,
+    project: update,
+  })
+  assert.deepEqual(await saved.json(), { id, revision: 2 })
+  assert.equal(
+    (await request(target, owner, 'PUT', { revision, project })).status,
+    409,
+  )
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM revisions').get()?.n, 2)
+  await request('/auth/logout', owner, 'POST')
+  const returning = await login()
+  const { projects } = (await (await request(list, returning)).json()) as {
+    projects: Array<{ name: string; updatedAt: string }>
+  }
+  assert.equal(projects.length, 1)
+  assert.equal(projects[0].name, update.name)
+  assert.ok(Date.parse(projects[0].updatedAt))
+  assert.deepEqual(await (await request(target, returning)).json(), {
+    id,
+    revision: 2,
+    project: update,
+  })
+})
+
+test('server rejects broken geometry, unknown fields, bad links, dangling endpoints and oversize documents', async (t) => {
+  const { request, login } = await setup(t)
+  const cookie = await login()
+  const [pc, lcd] = project.devices
+  for (const patch of [
+    { desk: { ...project.desk, height: 20 } },
+    { owner: 'foreign' },
+    {
+      devices: [
+        { ...pc, parent: lcd.id },
+        { ...lcd, parent: pc.id },
+      ],
+    },
+    { devices: [{ ...pc, sources: ['file:///example'] }, lcd] },
+    { devices: [pc] },
+    { devices: [pc, lcd, lcd] },
+    { devices: [{ ...pc, ports: [] }, lcd] },
+  ]) {
+    const response = await request('/api/projects', cookie, 'POST', {
+      project: { ...project, ...patch },
+    })
+    assert.equal(response.status, 400)
+  }
+  const huge = await request('/api/projects', cookie, 'POST', {
+    project: { ...project, name: 'a'.repeat(512 * 1024) },
+  })
+  assert.equal(huge.status, 413)
+  assert.deepEqual(await (await request('/api/projects', cookie)).json(), {
+    projects: [],
+  })
+})
