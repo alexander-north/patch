@@ -1,7 +1,7 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import type { Solid } from './stock'
-import { world } from './geometry'
+import { route, world } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
@@ -30,6 +30,10 @@ export function projection(project: Project, view: View, w: number, h: number, s
     }
   // Include full travel in the fitted drawing. The floor must not drift during motion.
   const raised = { ...project, desk: { ...project.desk, height: max, angle: 0 } }
+  const lowered = { ...raised, desk: { ...raised.desk, height: project.desk.min } }
+  for (const cable of project.cables) {
+    for (const pose of [lowered, raised]) for (const point of route(pose, cable)) include(point)
+  }
   for (const device of project.devices) {
     const origin = world(raised, device.id, [0, 0, 0])
     if (!origin.every(Number.isFinite)) continue
