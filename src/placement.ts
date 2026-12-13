@@ -37,8 +37,11 @@ export function deskParts({ width: w, depth: d, height: h, thickness: t, min }: 
 type Rect = { left: number; right: number; back: number; front: number }
 function obstacles(p: Project, device: Device, y: number): Rect[] {
   const [width, height, depth] = device.size
-  return deskParts(p.desk)
-    .filter(([, base, , , rise]) => base < y + height && base + rise > y)
+  const parts = deskParts({ ...p.desk, height: p.desk.min })
+  const raised = deskParts({ ...p.desk, height: p.desk.max })
+  // Reserve the desk's whole downward travel, including the moving rails.
+  return parts
+    .filter(([, base], i) => base < y + height && raised[i][1] + raised[i][4] > y)
     .map(([x, , , w, , d]) => ({
       left: x - (width + w) / 2,
       right: x + (width + w) / 2,

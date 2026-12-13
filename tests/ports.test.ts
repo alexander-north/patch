@@ -29,8 +29,7 @@ test('search matches a device name, port name, connector or qualified ID', () =>
 test('rewiring offers free ports and current endpoint but blocks other occupied sockets', () => {
   const p = example()
   const options = endpoints(p, 'C01', end('M01'))
-  const disabled = (d: string, id: string) =>
-    options.find((o) => sameEnd(o.end, end(d, id)))!.disabled
+  const disabled = (d: string, id: string) => options.find((o) => sameEnd(o.end, end(d, id)))!.disabled
   assert.equal(disabled('P01', 'p1'), undefined)
   assert.equal(disabled('P01', 'p2'), undefined)
   assert.equal(disabled('M01', 'p2'), 'Same device')

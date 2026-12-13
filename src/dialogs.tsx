@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { MoveRight } from 'lucide-react'
 import { analyze, resolveEnd } from './analysis'
 import { EndpointPicker } from './EndpointPicker'
-import { firstPort } from './ports'
+import { endpoints, firstPort, sameEnd } from './ports'
 import type { Device, End, Kind, Project, Cable } from './model'
 import { cable, kinds, nextId, stock } from './example'
 import { Modal, Glyph } from './ui'
@@ -78,6 +78,7 @@ export function Connect({
           length ? Math.round(Number(length) * 1000) : null,
         )
       : null
+  const occupied = endpoints(p).find((o) => sameEnd(o.end, a))?.usedBy
   const issues = result ? analyze(p, result).issues : []
   const blocked =
     !result || issues.some((i) => i.level === 'conflict') || result.from.device === result.to.device
@@ -101,6 +102,9 @@ export function Connect({
               if (end.device === b?.device) setB(undefined)
             }}
           />
+          {occupied && (
+            <p className="danger">This port is used by {occupied}. Choose a free starting port.</p>
+          )}
           <EndpointPicker p={p} value={b} label="To" other={a} change={setB} />
           <label className="field">
             Installed length · metres
@@ -133,21 +137,22 @@ export function Guide({ close }: { close: () => void }) {
     <Modal title="Working with Patch" close={close}>
       <h3>Try the sample</h3>
       <p>
-        Select C01, press Extend and watch the gap. Change Installed to 3 m and press Enter, or turn
-        on X-ray and drag clip 2 along the tray. Show worst pose sets the desk and arms to the
-        longest sampled route.
+        Select C01, press Extend and watch the gap. Change Installed to 3 m and press Enter, or turn on
+        X-ray and drag clip 2 along the tray. Show worst pose sets the desk and arms to the longest
+        sampled route.
       </p>
       <h3>Place equipment</h3>
       <p>
-        Open the desk name to start a new desk. Add equipment accepts a list or a stock shape. Drag
-        in the three-quarter view to place an item. Drag left or right in front and back views. Use
-        side view to adjust depth. Drag empty space to pan, scroll to zoom.
+        Choose Patch for all projects. Drag items in Top-down or Three-quarter. Pull the desktop or the
+        double arrow to lift it. Drag the circular handle to rotate an arm. Click empty space to deselect
+        or drag to pan. Scroll to zoom.
       </p>
       <h3>Wire and route</h3>
       <p>
         Drag between ports in Schematic, or use Connect ports. Moving a symbol leaves its physical
         position unchanged. Double-click a drawn cable in Workspace or choose + Clip to add a route
-        point. Set its attachment in the inspector.
+        point. Drag a clip to snap to a surface. Hold Alt to move freely. In Clip, choose a desktop edge
+        to wrap the run underneath. Cable bends changes the route and measured length.
       </p>
       <h3>Save and print</h3>
       <p>
@@ -157,8 +162,8 @@ export function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Shortcuts</h3>
       <p>
-        Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen
-        this guide.
+        Ctrl+C copies a device. Ctrl+V adds an independent copy. Delete removes the selection. Ctrl+Z
+        undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen this guide.
       </p>
       <div className="row">
         <span className="mono">Build {import.meta.env.PATCH_BUILD}</span>

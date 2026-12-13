@@ -96,12 +96,14 @@ function Drawing({
     }
     return result
   }, [solids, camera, xray, project.devices])
-  const heightBase: Vec = side ? [w / 2, 0, d / 2] : [(-right * w) / 2, 0, d / 2]
-  const left: Point = side ? B : A,
-    rightEnd: Point = side ? C : B
+  const heightBase: Vec = side
+    ? [w / 2, 0, view === 'Left' ? -d / 2 : d / 2]
+    : [(-right * w) / 2, 0, d / 2]
+  const left: Point = view === 'Left' ? C : side ? B : A,
+    rightEnd: Point = view === 'Left' ? B : side ? C : B
   return (
     <>
-      <g pointerEvents="none">
+      <g pointerEvents="none" opacity={hidden.includes('desk') ? 0 : 1}>
         {front || side ? (
           <path
             d={`M${Math.min(left[0] - 25, 20)} ${left[1]}H${Math.max(rightEnd[0] + 25, width - 20)}`}
@@ -195,7 +197,7 @@ function Drawing({
         )}
       </g>
       <CableTubes {...{ project, selected, solids, camera, hidden, xray, print }} />
-      {width > 200 && height > 160 && (
+      {!hidden.includes('desk') && width > 200 && height > 160 && (
         <>
           <Dimension a={left} b={rightEnd} offset={19} text={String(Math.round(side ? d : w))} />
           {view === 'Top' ? (
@@ -284,7 +286,15 @@ function Leaders({
 export function WorkspaceSheet({ project, view, xray = false, selected = '' }: SheetProps) {
   const w = 700,
     h = 492
-  const camera = projection(project, view, w - 156, h, { zoom: 1, pan: [78, 0] })
+  // Print all items regardless of temporary editor visibility.
+  const camera = projection(
+    { ...project, workspace: undefined },
+    view,
+    w - 156,
+    h,
+    { zoom: 1, pan: [78, 0] },
+    true,
+  )
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

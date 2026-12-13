@@ -1,7 +1,7 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import type { Solid } from './stock'
-import { travel, world } from './geometry'
+import { cableLine, travel, world } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
@@ -89,6 +89,7 @@ export function projection(
   }
   for (const cable of project.cables) {
     if (hidden.has(cable.id)) continue
+    if (currentFit && cable.bend) for (const point of cableLine(project, cable)) include(point)
     for (const anchor of cable.anchors) includeTravel(anchor.parent, anchor.at)
     for (const end of [cable.from, cable.to])
       if (hidden.has(end.device)) {

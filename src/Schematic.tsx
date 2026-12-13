@@ -269,6 +269,7 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
   const nodes: DiagramNode[] = symbols.map((symbol) => ({
     id: symbol.device.id,
     type: 'equipment',
+    className: p.workspace?.hidden?.includes(symbol.device.id) ? 'ghost-symbol' : undefined,
     position: { x: symbol.x, y: symbol.y },
     width: SYMBOL_WIDTH,
     height: symbol.height,
@@ -281,6 +282,7 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
     .map((c) => ({
       id: c.id,
       type: 'cable',
+      className: p.workspace?.hidden?.includes(c.id) ? 'ghost-wire' : undefined,
       source: c.from.device,
       sourceHandle: c.from.port,
       target: c.to.device,
@@ -323,7 +325,10 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
           }}
           onNodeClick={(_, n) => select(n.id)}
           onEdgeClick={(_, e) => select(e.id)}
-          onPaneClick={() => setPending(undefined)}
+          onPaneClick={() => {
+            setPending(undefined)
+            select('')
+          }}
           connectionMode={ConnectionMode.Loose}
           onConnect={({ source, sourceHandle, target, targetHandle }) => {
             if (sourceHandle && targetHandle && source !== target)

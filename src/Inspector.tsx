@@ -10,6 +10,10 @@ import {
   Unplug,
 } from 'lucide-react'
 import type { Anchor, Cable, Device, Port, Vec } from './model'
+import { Divider } from './Panels'
+import { constrained, removeItem } from './editing'
+import { resized } from './snapping'
+import { placeDevice } from './placement'
 import { useState } from 'react'
 import { attachment, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
@@ -34,70 +38,83 @@ export function Inspector({
   function set(k: keyof typeof desk, v: number) {
     const next = { ...desk, [k]: v }
     next.height = Math.max(next.min, Math.min(next.max, next.height))
-    edit({ ...p, desk: next })
+    edit(constrained(resized(p, next)))
   }
   return (
     <aside className="inspector panel">
+      <Divider side="right" label="inspector" />
       <div className="paneltitle">
-        Inspector <span>{d?.id ?? c?.id ?? 'DESK'}</span>
+        Inspector <span>{d?.id ?? c?.id ?? (selected === 'desk' ? 'DESK' : '')}</span>
       </div>
       <div className="panelbody" key={selected}>
-        <div className="itemheading">
-          <Glyph kind={d?.kind ?? (c ? 'cable' : 'desk')} size={21} />
-          <h2>{d?.name ?? c?.name ?? 'Standing desk'}</h2>
-        </div>
-        {c ? (
-          <CablePanel {...{ p, edit, c, select }} />
-        ) : d ? (
-          <DevicePanel {...{ p, edit, d, select, connect }} />
+        {!d && !c && selected !== 'desk' ? (
+          <section className="nothing">
+            <h2>Nothing selected</h2>
+            <p>Select a device, cable or the standing desk to edit it here.</p>
+          </section>
         ) : (
           <>
-            <section>
-              <h3>Dimensions · mm</h3>
-              <div className="vector">
-                {(['width', 'depth', 'thickness'] as const).map((k, i) => (
+            {!c && (
+              <div className="itemheading">
+                <Glyph kind={d?.kind ?? 'desk'} size={21} />
+                <h2>{d?.name ?? 'Standing desk'}</h2>
+              </div>
+            )}
+            {c ? (
+              <CablePanel {...{ p, edit, c, select }} />
+            ) : d ? (
+              <DevicePanel {...{ p, edit, d, select, connect }} />
+            ) : (
+              <>
+                <section>
+                  <h3>Dimensions · mm</h3>
+                  <div className="vector">
+                    {(['width', 'depth', 'thickness'] as const).map((k, i) => (
+                      <Field
+                        key={k}
+                        label={['Width', 'Depth', 'Top'][i]}
+                        value={desk[k]}
+                        min={[300, 200, 1][i]}
+                        max={i === 2 ? desk.min - 1 : 10000}
+                        commit={(s) => set(k, +s)}
+                      />
+                    ))}
+                  </div>
+                </section>
+                <Divider label="desk dimensions" />
+                <section>
+                  <h3>Height limits</h3>
+                  <div className="pair">
+                    <Field
+                      label="Seated"
+                      value={desk.min}
+                      min={desk.thickness + 1}
+                      max={desk.max - 1}
+                      unit="mm"
+                      commit={(s) => set('min', +s)}
+                    />
+                    <Field
+                      label="Standing"
+                      value={desk.max}
+                      min={desk.min + 1}
+                      unit="mm"
+                      commit={(s) => set('max', +s)}
+                    />
+                  </div>
                   <Field
-                    key={k}
-                    label={['Width', 'Depth', 'Top'][i]}
-                    value={desk[k]}
-                    min={[300, 200, 1][i]}
-                    max={i === 2 ? desk.min - 1 : 10000}
-                    commit={(s) => set(k, +s)}
+                    label="Current height"
+                    value={desk.height}
+                    min={desk.min}
+                    max={desk.max}
+                    unit="mm"
+                    commit={(s) => set('height', +s)}
                   />
-                ))}
-              </div>
-            </section>
-            <section>
-              <h3>Height limits</h3>
-              <div className="pair">
-                <Field
-                  label="Seated"
-                  value={desk.min}
-                  min={desk.thickness + 1}
-                  max={desk.max - 1}
-                  unit="mm"
-                  commit={(s) => set('min', +s)}
-                />
-                <Field
-                  label="Standing"
-                  value={desk.max}
-                  min={desk.min + 1}
-                  unit="mm"
-                  commit={(s) => set('max', +s)}
-                />
-              </div>
-              <Field
-                label="Current height"
-                value={desk.height}
-                min={desk.min}
-                max={desk.max}
-                unit="mm"
-                commit={(s) => set('height', +s)}
-              />
-            </section>
-            <section>
-              <p>Desk attachments travel together. Equipment attached to the floor stays fixed.</p>
-            </section>
+                </section>
+                <section>
+                  <p>Desk attachments travel together. Equipment attached to the floor stays fixed.</p>
+                </section>
+              </>
+            )}
           </>
         )}
       </div>
@@ -121,6 +138,19 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
   const shortage = c.length === null ? 0 : m.current - c.length
   return (
     <>
+      <div className="itemheading">
+        <Glyph kind="cable" size={21} />
+        <h2>{c.name}</h2>
+        <button
+          className="outline add-point"
+          disabled={c.anchors.length >= 128}
+          title="Double-click any segment to add a point there"
+          onClick={() => add(true)}
+        >
+          <Plus />
+          Add point
+        </button>
+      </div>
       <section>
         <EndpointPicker
           p={p}
@@ -143,7 +173,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
         <label className="field">
           Cable bends
           <select
-            value={(c as Cable & { bend?: string }).bend ?? 'straight'}
+            value={c.bend ?? 'straight'}
             onChange={(e) =>
               update({
                 bend: e.target.value === 'straight' ? undefined : e.target.value,
@@ -156,6 +186,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
           </select>
         </label>
       </section>
+      <Divider label="connections" />
       <section>
         <div className="pair">
           <Field
@@ -189,9 +220,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <strong>{metres(m.current)}</strong>
           </div>
           <div className="track">
-            <div
-              style={{ width: Math.min(100, (100 * m.current) / (c.length ?? Infinity)) + '%' }}
-            />
+            <div style={{ width: Math.min(100, (100 * m.current) / (c.length ?? Infinity)) + '%' }} />
           </div>
           <div className="row">
             <span>Current route + slack</span>
@@ -232,6 +261,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
           Show worst pose
         </button>
       </section>
+      <Divider label="length checks" />
       <section>
         <div className="row">
           <h3>Route · {c.anchors.length} anchors</h3>
@@ -251,18 +281,17 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             }}
           />
         )}
-        <p>Double-click a cable segment to add a clip. Drag its circle to adjust the route.</p>
+        <p>
+          Double-click a cable to add a point. Drag to snap, or hold Alt to move freely. Use Clip to wrap
+          a desk edge.
+        </p>
         {c.anchors.map((a, i) => (
           <details key={a.id}>
             <summary>
               <span className="mono">{i + 1}</span> {a.name}
             </summary>
             <Field label="Name" value={a.name} commit={(name) => anchor(a, { name })} />
-            <Parent
-              p={p}
-              parent={a.parent}
-              change={(parent) => anchor(a, reparent(p, a, parent))}
-            />
+            <Parent p={p} parent={a.parent} change={(parent) => anchor(a, reparent(p, a, parent))} />
             <Vector value={a.at} commit={(at) => anchor(a, { at })} />
             <div className="row">
               <span>Offset · mm</span>
@@ -300,8 +329,8 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
         <button
           className="danger wide"
           onClick={() => {
-            edit({ ...p, cables: p.cables.filter((x) => x !== c) })
-            select('desk')
+            edit(removeItem(p, c.id))
+            select('')
           }}
         >
           <Unplug />
@@ -321,15 +350,16 @@ function DevicePanel({
   const [adding, add] = useState(false)
   const [added, notice] = useState<string>()
   const latest = d.ports.find((port) => port.id === added)
-  const update = (data: Partial<Device>) =>
-    edit({ ...p, devices: p.devices.map((x) => (x === d ? { ...d, ...data } : x)) })
+  const update = (data: Partial<Device>) => {
+    const q = { ...p, devices: p.devices.map((x) => (x === d ? { ...d, ...data } : x)) }
+    edit(data.at || data.size || data.parent ? placeDevice(q, d.id, data.at ?? d.at) : q)
+  }
   const port = (s: Port, data: Partial<Port>) =>
     update({ ports: d.ports.map((x) => (x === s ? { ...s, ...data } : x)) })
   const bound =
     p.devices.some((x) => x.parent === d.id) ||
     p.cables.some(
-      (x) =>
-        x.from.device === d.id || x.to.device === d.id || x.anchors.some((a) => a.parent === d.id),
+      (x) => x.from.device === d.id || x.to.device === d.id || x.anchors.some((a) => a.parent === d.id),
     )
   return (
     <>
@@ -375,6 +405,7 @@ function DevicePanel({
           </a>
         ))}
       </section>
+      <Divider label="device properties" />
       <section>
         <div className="row">
           <h3>Ports · {d.ports.length}</h3>
@@ -399,12 +430,7 @@ function DevicePanel({
             <span>
               Added {latest.name} · {latest.id}
             </span>
-            <button
-              type="button"
-              className="icon"
-              title="Dismiss"
-              onClick={() => notice(undefined)}
-            >
+            <button type="button" className="icon" title="Dismiss" onClick={() => notice(undefined)}>
               <X />
             </button>
           </div>
@@ -455,17 +481,8 @@ function DevicePanel({
           <button
             className="danger"
             onClick={() => {
-              const diagram = { ...p.diagram }
-              delete diagram[d.id]
-              const devices = p.devices.filter((x) => x !== d)
-              const primary = devices.find((x) => x.kind === 'arm')
-              edit({
-                ...p,
-                devices,
-                diagram,
-                desk: { ...p.desk, angle: primary ? angleFor(p, primary.id) : 0 },
-              })
-              select('desk')
+              edit(removeItem(p, d.id))
+              select('')
             }}
           >
             <Trash2 />

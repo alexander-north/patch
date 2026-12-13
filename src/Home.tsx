@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { example } from './example'
 import { path, projection, surfaces } from './drawing'
-import { route } from './geometry'
+import { cableLine } from './geometry'
 import { stock } from './stock'
 import type { Project } from './model'
 import type { FileRow, Saved } from './projectApi'
@@ -92,7 +92,7 @@ const Drawing = memo(function Drawing({ project }: { project: Project }) {
     320,
   )
   const layers = surfaces(stock(project), camera)
-  const wires = project.cables.map((cable) => path(route(project, cable).map(camera.point)))
+  const wires = project.cables.map((cable) => path(cableLine(project, cable).map(camera.point)))
   return (
     <svg
       viewBox="0 0 520 320"
@@ -125,7 +125,7 @@ const Drawing = memo(function Drawing({ project }: { project: Project }) {
           key={i}
           d={d}
           stroke={i === 0 ? '#c44b23' : '#585950'}
-          strokeDasharray={i ? '5 4' : undefined}
+
           strokeWidth={i ? 2 : 3.4}
         />
       ))}

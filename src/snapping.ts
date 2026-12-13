@@ -14,7 +14,7 @@ export function wrapEdge(p: Project, c: Cable, index: number, edge: Edge) {
   const a = nodes[index],
     b = nodes[index + 1]
   if (!a || !b || c.anchors.length > 126) return c
-  const { width, depth, height, thickness } = p.desk
+  const { width, depth, thickness } = p.desk
   const middle = between(a, b, 0.5)
   const axis = edge === 'Rear' || edge === 'Front' ? 2 : 0
   const sign = edge === 'Rear' || edge === 'Left' ? -1 : 1
@@ -27,7 +27,7 @@ export function wrapEdge(p: Project, c: Cable, index: number, edge: Edge) {
   pos[axis] = sign * ((axis === 2 ? depth : width) / 2 + radius)
   const bottom: Vec = [pos[0], -thickness - radius, pos[2]]
   const anchors = [...c.anchors]
-  const fromAbove = a[1] >= b[1] || (a[1] > height && b[1] > height)
+  const fromAbove = a[1] >= b[1]
   for (const [i, at] of (fromAbove ? [pos, bottom] : [bottom, pos]).entries()) {
     anchors.splice(index + i, 0, {
       id: nextId(anchors, 'clip'),
@@ -143,4 +143,34 @@ export function snapClip(
     offer(solid.id, point, name, min)
   }
   return candidate
+}
+
+// Magnet points sit one jacket radius beyond an edge. Retain the edge
+// contact when editing desktop dimensions without moving arbitrary clips.
+export function resized(p: Project, desk: Project['desk']): Project {
+  const old = p.desk
+  if (old.depth === desk.depth && old.width === desk.width && old.thickness === desk.thickness)
+    return { ...p, desk }
+  const match = (a: number, b: number) => Math.abs(a - b) < 0.051
+  function adjust(clip: Anchor): Anchor {
+    if (clip.parent !== 'desk') return clip
+    const [x, y, z] = clip.at
+    const under = match(y, -old.thickness - 6)
+    const top = match(y, 6)
+    if (!under && !top) return clip
+    function reset(pos: number, prev: number, span: number) {
+      return match(Math.abs(pos), prev / 2 + 6)
+        ? Math.sign(pos) * (span / 2 + 6)
+        : Math.max(-span / 2, Math.min(span / 2, pos))
+    }
+    return {
+      ...clip,
+      at: [
+        reset(x, old.width, desk.width),
+        under ? -desk.thickness - 6 : y,
+        reset(z, old.depth, desk.depth),
+      ],
+    }
+  }
+  return { ...p, desk, cables: p.cables.map((c) => ({ ...c, anchors: c.anchors.map(adjust) })) }
 }

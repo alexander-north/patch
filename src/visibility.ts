@@ -67,10 +67,12 @@ export function visibleSections(a: Vec, b: Vec, blocks: Blocks) {
   function part(start: number, end: number, behind: boolean) {
     if (end - start > 1e-7) cuts.push({ a: between(a, b, start), b: between(a, b, end), behind })
   }
+  // Close sub-millimetre seams introduced by the contact tolerance.
+  const tolerance = 0.03 / Math.max(0.03, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))
   let cursor = 0
   for (let i = 0; i < spans.length; i++) {
     let [start, end] = spans[i]
-    while (i + 1 < spans.length && spans[i + 1][0] <= end) end = Math.max(end, spans[++i][1])
+    while (i + 1 < spans.length && spans[i + 1][0] <= end + tolerance) end = Math.max(end, spans[++i][1])
     part(cursor, start, false)
     part(start, end, true)
     cursor = end

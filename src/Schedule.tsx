@@ -186,6 +186,7 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
                   </td>
                   <td>
                     <strong>{c.name}</strong>
+                    {c.bend && <span>{c.bend === 'elbow' ? '90° turns' : 'Elliptical'}</span>}
                     <span>
                       {a.short} → {b.short}
                     </span>
@@ -231,9 +232,10 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
           missing data.
         </p>
         <p>
-          <strong>Estimate.</strong> Straight segments between points. Desk travel limits and arm
-          rotation from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. For three or more
-          linked arms, only a subset of combinations is checked. Verify clearance and bends on site.
+          <strong>Estimate.</strong> Lengths follow the chosen bend style between points. Desk travel
+          limits and arm rotation from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. For
+          three or more linked arms, only a subset of combinations is checked. Verify clearance and bends
+          on site.
         </p>
         <p>
           <strong>Capabilities.</strong> USB data requests follow known links to the host. Power and

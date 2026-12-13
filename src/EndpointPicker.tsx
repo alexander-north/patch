@@ -26,14 +26,7 @@ export function EndpointPicker({ p, label, value, other, cableId, change, visit 
   const filtered = useMemo(() => (open ? searchPorts(options, query) : []), [options, query, open])
   const count = filtered.filter((o) => !o.disabled).length
   const title = current
-    ? current.end.device +
-      ' · ' +
-      current.name +
-      ' · ' +
-      current.label +
-      ' (' +
-      current.end.port +
-      ')'
+    ? current.end.device + ' · ' + current.name + ' · ' + current.label + ' (' + current.end.port + ')'
     : ''
   const active = filtered[index]
   function reset() {
@@ -166,8 +159,7 @@ export function EndpointPicker({ p, label, value, other, cableId, change, visit 
                 <b>{row.name}</b> · {row.label}
               </div>
               <small>
-                {row.end.device} / {row.end.port} · {row.connector || 'Unknown connector'} ·{' '}
-                {row.role}
+                {row.end.device} / {row.end.port} · {row.connector || 'Unknown connector'} · {row.role}
                 {row.disabled && <strong> · {row.disabled}</strong>}
               </small>
             </div>

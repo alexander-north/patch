@@ -49,10 +49,7 @@ export function PortOptions({ port, update, draft = false }: Editor & { draft?: 
         ))}
       <label className="field">
         Role
-        <select
-          value={port.role}
-          onChange={(e) => update({ role: e.target.value as Port['role'] })}
-        >
+        <select value={port.role} onChange={(e) => update({ role: e.target.value as Port['role'] })}>
           <option value="unknown">Unknown</option>
           <option value="in">Input</option>
           <option value="out">Output</option>
@@ -137,8 +134,7 @@ export function AddPort({
         }}
         onKeyDown={(e) => {
           e.stopPropagation()
-          if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(e.key.toLowerCase()))
-            e.preventDefault()
+          if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(e.key.toLowerCase())) e.preventDefault()
         }}
       >
         <p>

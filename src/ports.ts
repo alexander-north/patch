@@ -22,9 +22,7 @@ export function endpoints(p: Project, cableId?: string, other?: End): EndpointOp
     if (c.id === cableId) continue
     for (const e of [c.from, c.to]) used.set(key(e), c.id)
   }
-  const opposite = p.devices
-    .find((d) => d.id === other?.device)
-    ?.ports.find((s) => s.id === other?.port)
+  const opposite = p.devices.find((d) => d.id === other?.device)?.ports.find((s) => s.id === other?.port)
   return p.devices.flatMap((device) =>
     device.ports.map((port) => {
       const end = { device: device.id, port: port.id }
@@ -65,8 +63,9 @@ export function searchPorts(options: EndpointOption[], query: string) {
 }
 
 export function firstPort(p: Project, selected?: string) {
-  const free = endpoints(p).filter((o) => !o.disabled)
-  return (free.find((o) => o.end.device === selected) ?? free[0])?.end
+  const options = endpoints(p)
+  const device = options.filter((o) => o.end.device === selected)
+  return (device.find((o) => !o.disabled) ?? device[0] ?? options.find((o) => !o.disabled))?.end
 }
 
 export const connectorGroups = {
@@ -85,7 +84,6 @@ export function defaultLabel(d: Device, connector: string) {
   const base = connector.trim() || 'Port'
   let name = base
   let number = 2
-  while (d.ports.some((p) => p.name.toLowerCase() === name.toLowerCase()))
-    name = base + ' ' + number++
+  while (d.ports.some((p) => p.name.toLowerCase() === name.toLowerCase())) name = base + ' ' + number++
   return name
 }

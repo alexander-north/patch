@@ -56,8 +56,13 @@ export function CableTubes({ project, selected, solids, camera, hidden, xray, pr
         }
       })
     }
-    return pieces.sort((a, b) => Number(b.behind) - Number(a.behind) || a.depth - b.depth)
-  }, [project, camera, blocks, hidden])
+    return pieces.sort(
+      (a, b) =>
+        Number(b.behind) - Number(a.behind) ||
+        (xray || print ? Number(a.c.id === selected) - Number(b.c.id === selected) : 0) ||
+        a.depth - b.depth,
+    )
+  }, [project, camera, blocks, hidden, selected, xray, print])
   return (
     <g strokeLinecap="round" strokeLinejoin="round" fill="none">
       <defs>
