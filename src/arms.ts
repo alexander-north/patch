@@ -32,7 +32,11 @@ export function angleFor(p: Project, armId: string): number {
 
 export function setAngle(p: Project, armId: string, degrees: number): Project {
   const primary = p.devices.find((d) => d.kind === 'arm')
-  if (!primary || !Number.isFinite(degrees) || !p.devices.some((d) => d.id === armId && d.kind === 'arm'))
+  if (
+    !primary ||
+    !Number.isFinite(degrees) ||
+    !p.devices.some((d) => d.id === armId && d.kind === 'arm')
+  )
     return p
   const angle = Math.max(-60, Math.min(60, degrees))
   if (armId !== primary.id) {

@@ -11,18 +11,8 @@ import type { Project } from '../src/model'
 
 // Execute the production migration and queries in SQLite, adapting only D1's result shape.
 function database(sql: DatabaseSync) {
-  sql.exec(
-    readFileSync(
-      new URL('../migrations/0001_patch.sql', import.meta.url),
-      'utf8',
-    ),
-  )
-  sql.exec(
-    readFileSync(
-      new URL('../migrations/0002_lookup.sql', import.meta.url),
-      'utf8',
-    ),
-  )
+  sql.exec(readFileSync(new URL('../migrations/0001_patch.sql', import.meta.url), 'utf8'))
+  sql.exec(readFileSync(new URL('../migrations/0002_lookup.sql', import.meta.url), 'utf8'))
   return {
     prepare(query: string) {
       const statement = sql.prepare(query)
@@ -139,53 +129,37 @@ async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
   let nonce = '',
     challenge = '',
     subject = 'owner'
-  const fetchMock = t.mock.method(
-    globalThis,
-    'fetch',
-    async (input: string, init: RequestInit) => {
-      assert.equal(init.redirect, 'manual')
-      if (input === 'https://api.perplexity.ai/search' && search)
-        return search(init)
-      if (input === issuer + '/.well-known/openid-configuration')
-        return Response.json({
-          issuer,
-          authorization_endpoint: issuer + '/authorize',
-          token_endpoint: issuer + '/token',
-          jwks_uri: issuer + '/keys',
-        })
-      if (input === issuer + '/keys') return Response.json({ keys: [jwk] })
-      assert.equal(input, issuer + '/token')
-      assert.equal(init.method, 'POST')
-      assert.equal(
-        new Headers(init.headers).get('authorization'),
-        'Basic ' + btoa('test:sample'),
-      )
-      const params = new URLSearchParams(String(init.body))
-      assert.equal(params.get('redirect_uri'), origin + '/auth/callback')
-      assert.equal(
-        createHash('sha256')
-          .update(params.get('code_verifier')!)
-          .digest('base64url'),
-        challenge,
-      )
-      const token = await new SignJWT({ nonce })
-        .setProtectedHeader({ alg: 'EdDSA' })
-        .setIssuer(issuer)
-        .setSubject(subject)
-        .setAudience('test')
-        .setIssuedAt()
-        .setExpirationTime('5m')
-        .sign(privateKey)
-      return Response.json({ id_token: token })
-    },
-  )
-  async function request(
-    url: string,
-    cookie = '',
-    method = 'GET',
-    data?: unknown,
-    from = origin,
-  ) {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    assert.equal(init.redirect, 'manual')
+    if (input === 'https://api.perplexity.ai/search' && search) return search(init)
+    if (input === issuer + '/.well-known/openid-configuration')
+      return Response.json({
+        issuer,
+        authorization_endpoint: issuer + '/authorize',
+        token_endpoint: issuer + '/token',
+        jwks_uri: issuer + '/keys',
+      })
+    if (input === issuer + '/keys') return Response.json({ keys: [jwk] })
+    assert.equal(input, issuer + '/token')
+    assert.equal(init.method, 'POST')
+    assert.equal(new Headers(init.headers).get('authorization'), 'Basic ' + btoa('test:sample'))
+    const params = new URLSearchParams(String(init.body))
+    assert.equal(params.get('redirect_uri'), origin + '/auth/callback')
+    assert.equal(
+      createHash('sha256').update(params.get('code_verifier')!).digest('base64url'),
+      challenge,
+    )
+    const token = await new SignJWT({ nonce })
+      .setProtectedHeader({ alg: 'EdDSA' })
+      .setIssuer(issuer)
+      .setSubject(subject)
+      .setAudience('test')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey)
+    return Response.json({ id_token: token })
+  })
+  async function request(url: string, cookie = '', method = 'GET', data?: unknown, from = origin) {
     return app.request(
       origin + url,
       {
@@ -210,8 +184,7 @@ async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
     const browser = response.headers.get('set-cookie')!.split(';')[0]
     return {
       browser,
-      callback:
-        '/auth/callback?code=sample&state=' + url.searchParams.get('state'),
+      callback: '/auth/callback?code=sample&state=' + url.searchParams.get('state'),
     }
   }
   async function login(user = 'owner') {
@@ -219,11 +192,8 @@ async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
     const { browser, callback } = await start()
     const response = await request(callback, browser)
     assert.equal(response.headers.get('location'), '/?auth=ok')
-    const cookie = response.headers
-      .getSetCookie()
-      .find((s) => s.startsWith('__Host-patch-session='))!
-    for (const attr of ['HttpOnly', 'Secure', 'Path=/', 'SameSite=Lax'])
-      assert.ok(cookie.includes(attr))
+    const cookie = response.headers.getSetCookie().find((s) => s.startsWith('__Host-patch-session='))!
+    for (const attr of ['HttpOnly', 'Secure', 'Path=/', 'SameSite=Lax']) assert.ok(cookie.includes(attr))
     return cookie.split(';')[0]
   }
   return {
@@ -256,9 +226,7 @@ test('OIDC binds browser, state and nonce, rejects replay, expires and revokes s
   const denied = await request(callback, browser)
   assert.equal(denied.headers.get('location'), '/?auth=error')
   assert.equal(
-    denied.headers
-      .getSetCookie()
-      .some((s) => s.startsWith('__Host-patch-session=')),
+    denied.headers.getSetCookie().some((s) => s.startsWith('__Host-patch-session=')),
     false,
   )
   const count = fetchMock.mock.callCount()
@@ -270,15 +238,7 @@ test('OIDC binds browser, state and nonce, rejects replay, expires and revokes s
   }
   assert.ok(before.user.id)
   assert.equal(
-    (
-      await request(
-        '/auth/logout',
-        cookie,
-        'POST',
-        undefined,
-        'https://elsewhere.example',
-      )
-    ).status,
+    (await request('/auth/logout', cookie, 'POST', undefined, 'https://elsewhere.example')).status,
     403,
   )
   assert.deepEqual(await (await request('/api/me', cookie)).json(), before)
@@ -301,15 +261,7 @@ test('project snapshots survive sign-in, writes require ownership and a matching
   const owner = await login()
   const other = await login('second')
   assert.equal(
-    (
-      await request(
-        list,
-        owner,
-        'POST',
-        { project },
-        'https://elsewhere.example',
-      )
-    ).status,
+    (await request(list, owner, 'POST', { project }, 'https://elsewhere.example')).status,
     403,
   )
   const create = await request(list, owner, 'POST', { project })
@@ -322,10 +274,7 @@ test('project snapshots survive sign-in, writes require ownership and a matching
   const target = list + '/' + id
   assert.deepEqual(await (await request(list, other)).json(), { projects: [] })
   assert.equal((await request(target, other)).status, 404)
-  assert.equal(
-    (await request(target, other, 'PUT', { revision, project })).status,
-    404,
-  )
+  assert.equal((await request(target, other, 'PUT', { revision, project })).status, 404)
   assert.deepEqual(await (await request(target, owner)).json(), {
     id,
     revision,
@@ -337,19 +286,25 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     project: update,
   })
   assert.deepEqual(await saved.json(), { id, revision: 2 })
-  const history=target+'/revisions'
-  assert.equal((await request(history,other)).status,404)
-  assert.equal((await request(target+'?revision=1',other)).status,404)
-  assert.equal((await request(target+'?revision=1',owner)).status,200)
-  assert.equal((await request(target+'?revision=3',owner)).status,404)
-  assert.equal((await request(target+'?revision=bad',owner)).status,404)
-  const versions=await (await request(history,owner)).json() as {revisions:{revision:number}[]}
-  assert.deepEqual(versions.revisions.map(v=>v.revision),[2,1])
-  assert.deepEqual(await (await request(target+'?revision=1',owner)).json(),{id,revision:1,project})
-  assert.equal(
-    (await request(target, owner, 'PUT', { revision, project })).status,
-    409,
+  const history = target + '/revisions'
+  assert.equal((await request(history, other)).status, 404)
+  assert.equal((await request(target + '?revision=1', other)).status, 404)
+  assert.equal((await request(target + '?revision=1', owner)).status, 200)
+  assert.equal((await request(target + '?revision=3', owner)).status, 404)
+  assert.equal((await request(target + '?revision=bad', owner)).status, 404)
+  const versions = (await (await request(history, owner)).json()) as {
+    revisions: { revision: number }[]
+  }
+  assert.deepEqual(
+    versions.revisions.map((v) => v.revision),
+    [2, 1],
   )
+  assert.deepEqual(await (await request(target + '?revision=1', owner)).json(), {
+    id,
+    revision: 1,
+    project,
+  })
+  assert.equal((await request(target, owner, 'PUT', { revision, project })).status, 409)
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM revisions').get()?.n, 2)
   await request('/auth/logout', owner, 'POST')
   const returning = await login()
@@ -401,15 +356,12 @@ test('server rejects broken geometry, unknown fields, bad links, dangling endpoi
 test('search sends just one model, filters manufacturer URLs and meters attempts atomically', async (t) => {
   const queries: string[] = []
   const { sql, env, request, login } = await setup(t, (init) => {
-    const { query, max_results, search_domain_filter, ...extra } = JSON.parse(
-      String(init.body),
-    )
+    const { query, max_results, search_domain_filter, ...extra } = JSON.parse(String(init.body))
     assert.deepEqual(extra, {})
     assert.ok(search_domain_filter.includes('dell.com'))
     assert.equal(max_results, 6)
     queries.push(query)
-    if (query.startsWith('Failed'))
-      return Response.json({ error: 'test' }, { status: 500 })
+    if (query.startsWith('Failed')) return Response.json({ error: 'test' }, { status: 500 })
     return Response.json({
       results: [
         {
@@ -433,26 +385,12 @@ test('search sends just one model, filters manufacturer URLs and meters attempts
   assert.equal((await lookupModel(a)).status, 503)
   env.PERPLEXITY_API_KEY = 'test-fixture'
   assert.equal((await lookupModel(a, 'too\nmany')).status, 400)
+  assert.equal((await request('/api/lookup', a, 'POST', { model: 'Hardware', project })).status, 400)
   assert.equal(
-    (await request('/api/lookup', a, 'POST', { model: 'Hardware', project }))
-      .status,
-    400,
-  )
-  assert.equal(
-    (
-      await request(
-        '/api/lookup',
-        a,
-        'POST',
-        { model: 'Hardware' },
-        'https://another.example',
-      )
-    ).status,
+    (await request('/api/lookup', a, 'POST', { model: 'Hardware' }, 'https://another.example')).status,
     403,
   )
-  const results = [
-    { url: 'https://www.dell.com/spec', title: 'Model', excerpt: 'dimensions' },
-  ]
+  const results = [{ url: 'https://www.dell.com/spec', title: 'Model', excerpt: 'dimensions' }]
   assert.deepEqual(await (await lookupModel(a)).json(), {
     results,
     cached: false,
@@ -461,12 +399,9 @@ test('search sends just one model, filters manufacturer URLs and meters attempts
     results,
     cached: true,
   })
-  assert.deepEqual(queries, [
-    'Dell G3223Q technical specifications dimensions ports',
-  ])
+  assert.deepEqual(queries, ['Dell G3223Q technical specifications dimensions ports'])
   assert.equal((await lookupModel(a, 'Failed search')).status, 502)
-  for (const n of [1, 2, 3])
-    assert.equal((await lookupModel(a, 'Model ' + n)).status, 200)
+  for (const n of [1, 2, 3]) assert.equal((await lookupModel(a, 'Model ' + n)).status, 200)
   assert.equal((await lookupModel(a, 'Model 4')).status, 429)
   assert.equal((await lookupModel(b, 'Model 4')).status, 200)
   assert.equal(queries.length, 6)
@@ -478,15 +413,9 @@ test('search sends just one model, filters manufacturer URLs and meters attempts
    SELECT ?,id,'2000-01-01','fixture',0 FROM users LIMIT 1`,
       )
       .run(String(i))
-  const pair = await Promise.all([
-    lookupModel(b, 'Model 5'),
-    lookupModel(b, 'Model 6'),
-  ])
+  const pair = await Promise.all([lookupModel(b, 'Model 5'), lookupModel(b, 'Model 6')])
   assert.deepEqual(pair.map((r) => r.status).sort(), [200, 429])
   assert.equal(queries.length, 7)
-  assert.equal(
-    sql.prepare('SELECT COUNT(*) AS n FROM lookup_attempts').get()?.n,
-    100,
-  )
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM lookup_attempts').get()?.n, 100)
   assert.equal((await lookupModel(b)).status, 200)
 })

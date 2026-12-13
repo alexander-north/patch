@@ -111,11 +111,7 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
     if (limits.length) result.evidence.push('Below requirement at ' + limits.join(', ') + '.')
     if (other.length) result.evidence.push('Different entry at ' + other.join(', ') + '.')
     if (missing.length) result.evidence.push('Missing rating at ' + missing.join(', ') + '.')
-    result.verdict = limits.length
-      ? 'limited'
-      : missing.length || other.length
-        ? 'unknown'
-        : 'matches'
+    result.verdict = limits.length ? 'limited' : missing.length || other.length ? 'unknown' : 'matches'
     return result
   })
 }
@@ -126,9 +122,6 @@ export function hasValues(check: RatingCheck) {
 
 export function verdictText(check: RatingCheck) {
   if (!check.requested) return 'No request'
-  if (check.key === 'mode' && check.verdict === 'matches' && check.evidence.length)
-    return 'Mode only'
-  return { limited: 'Below target', unknown: 'Unconfirmed', matches: 'Ratings match' }[
-    check.verdict
-  ]
+  if (check.key === 'mode' && check.verdict === 'matches' && check.evidence.length) return 'Mode only'
+  return { limited: 'Below target', unknown: 'Unconfirmed', matches: 'Ratings match' }[check.verdict]
 }

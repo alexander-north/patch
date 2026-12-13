@@ -43,9 +43,7 @@ function Review({
         error?: string
       }
       if (!response.ok) {
-        setMessage(
-          body.error || 'Search is unavailable. Enter dimensions below.',
-        )
+        setMessage(body.error || 'Search is unavailable. Enter dimensions below.')
         return
       }
       setResults(body.results)
@@ -115,8 +113,7 @@ function Review({
                 type="button"
                 aria-pressed={row.source === match.url}
                 onClick={() => {
-                  if (row.source === match.url)
-                    update({ ...row, source: undefined })
+                  if (row.source === match.url) update({ ...row, source: undefined })
                   else
                     update({
                       ...row,
@@ -147,11 +144,7 @@ function Review({
                     update({
                       ...row,
                       source: match.url,
-                      measurements: [
-                        String(size[0]),
-                        String(size[1]),
-                        String(size[2]),
-                      ],
+                      measurements: [String(size[0]), String(size[1]), String(size[2])],
                     })
                   }
                 >
@@ -175,9 +168,7 @@ function Review({
                 placeholder={'~' + Math.round(template.size[i])}
                 value={row.measurements[i]}
                 onChange={(e) => {
-                  const measurements: ModelRow['measurements'] = [
-                    ...row.measurements,
-                  ]
+                  const measurements: ModelRow['measurements'] = [...row.measurements]
                   measurements[i] = e.target.value
                   update({ ...row, measurements })
                 }}
@@ -186,9 +177,7 @@ function Review({
           ))}
         </div>
       )}
-      {!validMeasurements(row) && (
-        <small role="alert">Use positive dimensions up to 100,000 mm.</small>
-      )}
+      {!validMeasurements(row) && <small role="alert">Use positive dimensions up to 100,000 mm.</small>}
     </section>
   )
 }
@@ -243,8 +232,7 @@ export default function Catalogue({ p, add, signedIn }: Props) {
             {signedIn
               ? '“Find specs” sends one model name to Perplexity. Five new searches daily.'
               : 'Sign in for manufacturer search or enter dimensions manually.'}{' '}
-            Leave measurements blank to keep the suggested size. Port
-            capabilities remain unverified.
+            Leave measurements blank to keep the suggested size. Port capabilities remain unverified.
           </small>
           {rows.map((row, i) => (
             <Review
@@ -252,9 +240,7 @@ export default function Catalogue({ p, add, signedIn }: Props) {
               row={row}
               signedIn={signedIn}
               update={(next) =>
-                setRows((items) =>
-                  items.map((item, index) => (index === i ? next : item)),
-                )
+                setRows((items) => items.map((item, index) => (index === i ? next : item)))
               }
             />
           ))}

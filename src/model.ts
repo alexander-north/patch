@@ -1,21 +1,80 @@
 // Millimetres. Right-handed: +X right, +Y up, +Z toward front. Origins at bottom centre.
 export type Vec = [number, number, number]
-export type Kind = 'arm'|'monitor'|'tower'|'keyboard'|'mouse'|'hub'|'dock'|'laptop'|'speaker'|'strip'|'tray'
-export type Ratings={dataGbps?:number;powerW?:number;mode?:string;displayNote?:string}
-export type Port = {id:string; name:string; connector:string; role:'in'|'out'|'both'|'unknown'; at:Vec;ratings?:Ratings}
-export type Device = {id:string; name:string; kind:Kind; size:Vec; parent:string; at:Vec; ports:Port[]; profile?:string; sources?:string[];angle?:number}
-export type Anchor = {id:string; name:string; parent:string; at:Vec}
-export type End = {device:string;port:string}
-export type Cable = {id:string; name:string; from:End; to:End; anchors:Anchor[]; length:number|null; slack:number; ratings?:Ratings; needs?:Ratings}
-export type Desk = {width:number;depth:number;thickness:number;min:number;max:number;height:number;angle:number}
-export type Project = {version:1;name:string;desk:Desk;devices:Device[];cables:Cable[];diagram:Record<string,[number,number]>}
-export type View = 'Front'|'Back'|'Side'|'Perspective'
-export type Layout = 'single'|'columns'|'rows'|'grid'
+export type Kind =
+  | 'arm'
+  | 'monitor'
+  | 'tower'
+  | 'keyboard'
+  | 'mouse'
+  | 'hub'
+  | 'dock'
+  | 'laptop'
+  | 'speaker'
+  | 'strip'
+  | 'tray'
+export type Ratings = { dataGbps?: number; powerW?: number; mode?: string; displayNote?: string }
+export type Port = {
+  id: string
+  name: string
+  connector: string
+  role: 'in' | 'out' | 'both' | 'unknown'
+  at: Vec
+  ratings?: Ratings
+}
+export type Device = {
+  id: string
+  name: string
+  kind: Kind
+  size: Vec
+  parent: string
+  at: Vec
+  ports: Port[]
+  profile?: string
+  sources?: string[]
+  angle?: number
+}
+export type Anchor = { id: string; name: string; parent: string; at: Vec }
+export type End = { device: string; port: string }
+export type Cable = {
+  id: string
+  name: string
+  from: End
+  to: End
+  anchors: Anchor[]
+  length: number | null
+  slack: number
+  ratings?: Ratings
+  needs?: Ratings
+}
+export type Desk = {
+  width: number
+  depth: number
+  thickness: number
+  min: number
+  max: number
+  height: number
+  angle: number
+}
+export type Project = {
+  version: 1
+  name: string
+  desk: Desk
+  devices: Device[]
+  cables: Cable[]
+  diagram: Record<string, [number, number]>
+}
+export type View = 'Front' | 'Back' | 'Side' | 'Perspective'
+export type Layout = 'single' | 'columns' | 'rows' | 'grid'
 // desk origin is centre of top surface. floor origin directly below it. Parent 'desk', 'floor' or device ID.
 // Arm atop desk rotates around local Y by desk.angle degrees. Its children and anchors inherit rotation.
 export type WorkspaceProps = {
- project:Project; selected:string; onSelect:(id:string)=>void
- onChange:(project:Project,transient?:boolean)=>void
- views:View[]; layout:Layout; xray:boolean
- onView:(index:number,view:View)=>void;onExpand:(index:number)=>void
+  project: Project
+  selected: string
+  onSelect: (id: string) => void
+  onChange: (project: Project, transient?: boolean) => void
+  views: View[]
+  layout: Layout
+  xray: boolean
+  onView: (index: number, view: View) => void
+  onExpand: (index: number) => void
 }

@@ -133,7 +133,8 @@ test('all cameras hold still and frame transformed corners and clips throughout 
       assert.deepEqual(projection(pose, view, width, height).matrix.elements, camera.matrix.elements)
       const points = [world(pose, clip.parent, clip.at)]
       for (const x of [-625, 625])
-        for (const y of [0, 450]) for (const z of [-65, 65]) points.push(world(pose, screen.id, [x, y, z]))
+        for (const y of [0, 450])
+          for (const z of [-65, 65]) points.push(world(pose, screen.id, [x, y, z]))
       for (const point of points) {
         const [x, y] = camera.point(point)
         assert.ok(x >= 0 && x <= width && y >= 0 && y <= height)

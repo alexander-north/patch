@@ -17,9 +17,14 @@ const at = z.tuple([coord, coord, coord])
 const attachment = { id, name: label, parent: id, at }
 const end = z.strictObject({ device: id, port: id })
 
-const ratings=z.strictObject({dataGbps:z.number().nonnegative().max(1e6).optional(),powerW:z.number().nonnegative().max(1e6).optional(),mode:z.string().max(128).optional(),displayNote:z.string().max(128).optional()})
+const ratings = z.strictObject({
+  dataGbps: z.number().nonnegative().max(1e6).optional(),
+  powerW: z.number().nonnegative().max(1e6).optional(),
+  mode: z.string().max(128).optional(),
+  displayNote: z.string().max(128).optional(),
+})
 const port = z.strictObject({
-  ratings:ratings.optional(),
+  ratings: ratings.optional(),
   id,
   name: label,
   connector: z.string().max(128),
@@ -27,7 +32,7 @@ const port = z.strictObject({
   at,
 })
 const device = z.strictObject({
-  angle:z.number().min(-60).max(60).optional(),
+  angle: z.number().min(-60).max(60).optional(),
   ...attachment,
   kind: z.enum([
     'arm',
@@ -51,7 +56,8 @@ const device = z.strictObject({
     .optional(),
 })
 const cable = z.strictObject({
-  ratings:ratings.optional(),needs:ratings.optional(),
+  ratings: ratings.optional(),
+  needs: ratings.optional(),
   id,
   name: label,
   from: end,
@@ -70,10 +76,7 @@ const desk = z
     height: dimension,
     angle: z.number().min(-360).max(360),
   })
-  .refine(
-    (d) => d.min <= d.height && d.height <= d.max && d.thickness < d.min,
-    'Invalid desk limits',
-  )
+  .refine((d) => d.min <= d.height && d.height <= d.max && d.thickness < d.min, 'Invalid desk limits')
 
 // Keep electrical conflicts editable. Dangling references and attachment cycles
 // would make a document impossible to render safely after a reload.
@@ -87,8 +90,7 @@ function coherent(doc: Project) {
     return new Set(items.map((v) => v.id)).size === items.length
   }
   for (const d of doc.devices) {
-    if (used.has(d.id) || !parentExists(d.parent) || !unique(d.ports))
-      return false
+    if (used.has(d.id) || !parentExists(d.parent) || !unique(d.ports)) return false
     used.add(d.id)
     let ancestor = devices.get(d.parent)
     for (let depth = 0; ancestor; depth++) {
@@ -97,16 +99,11 @@ function coherent(doc: Project) {
     }
   }
   for (const c of doc.cables) {
-    if (
-      used.has(c.id) ||
-      !unique(c.anchors) ||
-      !c.anchors.every((a) => parentExists(a.parent))
-    )
+    if (used.has(c.id) || !unique(c.anchors) || !c.anchors.every((a) => parentExists(a.parent)))
       return false
     used.add(c.id)
     for (const e of [c.from, c.to])
-      if (!devices.get(e.device)?.ports.some((p) => p.id === e.port))
-        return false
+      if (!devices.get(e.device)?.ports.some((p) => p.id === e.port)) return false
   }
   return true
 }
@@ -120,10 +117,7 @@ export const projectSchema = z
     cables: z.array(cable).max(512),
     diagram: z.record(id, z.tuple([coord, coord])),
   })
-  .refine(
-    coherent,
-    'Check device, port and cable references.',
-  ) satisfies z.ZodType<Project>
+  .refine(coherent, 'Check device, port and cable references.') satisfies z.ZodType<Project>
 
 export const createSchema = z.strictObject({ project: projectSchema })
 export const updateSchema = createSchema.extend({

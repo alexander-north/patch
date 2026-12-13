@@ -24,8 +24,10 @@
   min-height: 0;
   background-color: #faf9f5;
   background-image:
-    linear-gradient(#8882750b 1px, transparent 1px), linear-gradient(90deg, #8882750b 1px, transparent 1px),
-    linear-gradient(#88827510 1px, transparent 1px), linear-gradient(90deg, #88827510 1px, transparent 1px);
+    linear-gradient(#8882750b 1px, transparent 1px),
+    linear-gradient(90deg, #8882750b 1px, transparent 1px),
+    linear-gradient(#88827510 1px, transparent 1px),
+    linear-gradient(90deg, #88827510 1px, transparent 1px);
   background-size:
     20px 20px,
     20px 20px,

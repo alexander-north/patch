@@ -44,7 +44,14 @@ function block(
   const back = face([0, 0, -1], grey ? dark : '#f3f2ed', [L, T, K], [R, T, K], [R, B, K], [L, B, K])
   const top = face([0, 1, 0], grey ? '#ecebe5' : light, [L, T, K], [R, T, K], [R, T, F], [L, T, F])
   const sides = [L, R].map((edge, i) =>
-    face([i ? 1 : -1, 0, 0], grey ? dark : shade, [edge, T, K], [edge, T, F], [edge, B, F], [edge, B, K]),
+    face(
+      [i ? 1 : -1, 0, 0],
+      grey ? dark : shade,
+      [edge, T, K],
+      [edge, T, F],
+      [edge, B, F],
+      [edge, B, K],
+    ),
   )
   solids.push({ object, centre: [x, y + h / 2, z], faces, id })
   return { front, back, top, sides }
@@ -56,8 +63,15 @@ function stroke(face: Face, points: Vec[], fill?: string, weight = 0.68) {
 
 function equipment(solids: Solid[], group: Group, device: Device) {
   const [w, h, d] = device.size
-  const box = (x: number, y: number, z: number, width: number, height: number, depth: number, g = false) =>
-    block(solids, group, device.id, x, y, z, width, height, depth, g)
+  const box = (
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depth: number,
+    g = false,
+  ) => block(solids, group, device.id, x, y, z, width, height, depth, g)
   if (device.kind === 'arm') {
     const a = Math.min(0.7 * w, 45)
     box(0, 0, 0, w * 1.35, h * 0.042, w * 1.45, true)
@@ -148,7 +162,8 @@ function equipment(solids: Solid[], group: Group, device: Device) {
       ring(0.24 * w, 0.865 * h, w * 0.058, shade)
       panel(-0.32 * w, 0.845 * h, 0.2 * w, 0.045 * h, dark)
       panel(-0.44 * w, 0.52 * h, 0.38 * w, 0.4 * h, dark, true)
-      for (let i = 0; i < 6; i++) panel(-0.4 * w, (0.19 + i * 0.046) * h, 0.8 * w, 0.023 * h, shade, true)
+      for (let i = 0; i < 6; i++)
+        panel(-0.4 * w, (0.19 + i * 0.046) * h, 0.8 * w, 0.023 * h, shade, true)
       for (const [i, side] of sides.entries()) {
         const x = i ? w / 2 : -w / 2
         stroke(side, [

@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { empty, example } from '../src/example'
-import {
-  parseModels,
-  makeDevices,
-  suggestedSize,
-  validMeasurements,
-} from '../src/modelList'
+import { parseModels, makeDevices, suggestedSize, validMeasurements } from '../src/modelList'
 import { projectSchema } from '../worker/project'
 
 test('review quantities, collapse repeats and place independent instances with stable ids', () => {
@@ -36,11 +31,7 @@ test('review quantities, collapse repeats and place independent instances with s
   assert.deepEqual(devices[1].sources, ['https://www.dell.com/spec'])
   devices[1].ports[0].at[2] = 0
   assert.equal(devices[0].ports[0].at[2], -22.5)
-  assert.equal(
-    projectSchema.safeParse({ ...p, devices: [...p.devices, ...devices] })
-      .success,
-    true,
-  )
+  assert.equal(projectSchema.safeParse({ ...p, devices: [...p.devices, ...devices] }).success, true)
 })
 test('prefer a project profile, preserve its dimensions and ports, allow manual replacement', () => {
   const p = example()
@@ -75,14 +66,8 @@ test('leave unknown models unassigned and reject invalid counts and dimensions',
   assert.equal(makeDevices(p, [row])[0].parent, 'floor')
 })
 test('offer optional metric suggestions only for clear labelled dimensions', () => {
-  assert.deepEqual(
-    suggestedSize('Dimensions (W × D × H): 12.3 × 5 × 3 cm'),
-    [123, 30, 50],
-  )
-  assert.deepEqual(
-    suggestedSize('width: 24 cm height 81mm depth 55.5 mm'),
-    [240, 81, 55.5],
-  )
+  assert.deepEqual(suggestedSize('Dimensions (W × D × H): 12.3 × 5 × 3 cm'), [123, 30, 50])
+  assert.deepEqual(suggestedSize('width: 24 cm height 81mm depth 55.5 mm'), [240, 81, 55.5])
   for (const s of [
     '500 × 200 × 40 mm',
     'W × D × H 20 × 10 × 18',
@@ -92,11 +77,11 @@ test('offer optional metric suggestions only for clear labelled dimensions', () 
   ])
     assert.equal(suggestedSize(s), undefined)
 })
-test('a pair of imported arms accepts two screens even in reverse list order',()=>{
- const p=empty()
- const added=makeDevices(p,parseModels('2 x Dell S2721QS\n2 x Monitor arm',p))
- assert.equal(added[0].parent,added[2].id)
- assert.equal(added[1].parent,added[3].id)
- assert.equal(added[0].at[2],added[2].size[2])
- assert.ok(added[0].at[1]>0)
+test('a pair of imported arms accepts two screens even in reverse list order', () => {
+  const p = empty()
+  const added = makeDevices(p, parseModels('2 x Dell S2721QS\n2 x Monitor arm', p))
+  assert.equal(added[0].parent, added[2].id)
+  assert.equal(added[1].parent, added[3].id)
+  assert.equal(added[0].at[2], added[2].size[2])
+  assert.ok(added[0].at[1] > 0)
 })

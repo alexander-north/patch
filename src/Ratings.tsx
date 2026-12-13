@@ -25,21 +25,13 @@ function RatingFields({
       <summary>{heading}</summary>
       <div role="group" aria-label={heading}>
         <div className="pair">
-          <Field
-            label="Data rate"
-            unit="Gbps"
-            min={0}
-            max={1e6}
-            step={0.01}
-            {...field('dataGbps')}
-          />
+          <Field label="Data rate" unit="Gbps" min={0} max={1e6} step={0.01} {...field('dataGbps')} />
           <Field label="Power" unit="W" min={0} max={1e6} step={0.1} {...field('powerW')} />
         </div>
         <Field label="Resolution and refresh rate" {...field('mode')} />
         <Field label="Colour depth and compression" {...field('displayNote')} />
         <p>
-          Use one exact mode, e.g. 3840 × 2160 at 144 Hz, 10 bpc with DSC. Leave unknown values
-          blank.
+          Use one exact mode, e.g. 3840 × 2160 at 144 Hz, 10 bpc with DSC. Leave unknown values blank.
         </p>
       </div>
     </details>
@@ -68,13 +60,7 @@ function Result({ check }: { check: RatingCheck }) {
   )
 }
 
-export function PortRatings({
-  port,
-  update,
-}: {
-  port: Port
-  update: (change: Partial<Port>) => void
-}) {
+export function PortRatings({ port, update }: { port: Port; update: (change: Partial<Port>) => void }) {
   return (
     <RatingFields
       heading="Confirmed port ratings"
@@ -115,8 +101,8 @@ export function CableRatings({
         <p>Unknown · {unknown.map((check) => check.label.toLowerCase()).join(', ')}.</p>
       )}
       <p>
-        Edit each port on its device. This compares the two ports and cable only. Display entries
-        must match exactly. Protocols and upstream links are unchecked.
+        Edit each port on its device. This compares the two ports and cable only. Display entries must
+        match exactly. Protocols and upstream links are unchecked.
       </p>
     </section>
   )

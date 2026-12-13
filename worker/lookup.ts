@@ -99,15 +99,8 @@ function excerpt(raw: string) {
     .replace(/[|*_#]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  const offset = text.search(
-    /\bdimensions?\b|\bwidth\b|\bheight\b|\bconnectivity\b|\bports?\b/i,
-  )
-  return text
-    .slice(Math.max(0, offset))
-    .split(' ')
-    .slice(0, 22)
-    .join(' ')
-    .slice(0, 220)
+  const offset = text.search(/\bdimensions?\b|\bwidth\b|\bheight\b|\bconnectivity\b|\bports?\b/i)
+  return text.slice(Math.max(0, offset)).split(' ').slice(0, 22).join(' ').slice(0, 220)
 }
 
 async function search(model: string, key: string) {
@@ -150,23 +143,13 @@ lookup.post(
     onError: (c) => c.json({ error: 'Enter a single model name.' }, 413),
   }),
   async (c) => {
-    if (c.req.header('Origin') !== c.env.APP_ORIGIN)
-      return c.json({ error: 'Use the Patch app.' }, 403)
+    if (c.req.header('Origin') !== c.env.APP_ORIGIN) return c.json({ error: 'Use the Patch app.' }, 403)
     const user = await getUser(c)
     if (!user) return c.json({ error: 'Sign in to search.' }, 401)
-    const request = requestSchema.safeParse(
-      await c.req.json().catch(() => null),
-    )
-    if (!request.success)
-      return c.json(
-        { error: 'Enter a single model name, 2–120 characters.' },
-        400,
-      )
+    const request = requestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!request.success) return c.json({ error: 'Enter a single model name, 2–120 characters.' }, 400)
     const model = request.data.model.replace(/ +/g, ' ')
-    const hash = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(model.toLowerCase()),
-    )
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(model.toLowerCase()))
     const modelHash = btoa(String.fromCharCode(...new Uint8Array(hash)))
     const now = Date.now(),
       day = new Date(now).toISOString().slice(0, 10)
@@ -197,23 +180,12 @@ lookup.post(
    AND (SELECT COUNT(*) FROM lookup_attempts WHERE user_id=? AND day=?)<5
    AND NOT EXISTS (SELECT 1 FROM lookup_attempts WHERE model_hash=? AND started_at>?)`,
       )
-      .bind(
-        id,
-        user.id,
-        day,
-        modelHash,
-        now,
-        user.id,
-        day,
-        modelHash,
-        now - 15000,
-      )
+      .bind(id, user.id, day, modelHash, now, user.id, day, modelHash, now - 15000)
       .run()
     if (slot.meta.changes !== 1)
       return c.json(
         {
-          error:
-            'Search limit reached or a search is in progress. Manual entry is still available.',
+          error: 'Search limit reached or a search is in progress. Manual entry is still available.',
         },
         429,
       )

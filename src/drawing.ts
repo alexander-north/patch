@@ -169,7 +169,8 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
     const draw = (list: Vec[]) => path(list.map((p) => projectPoint(p, matrix)))
     const faces = solid.faces.filter(
       (f) =>
-        new Vector3(...f.normal).transformDirection(solid.object.matrixWorld).dot(camera.position) > 1e-6,
+        new Vector3(...f.normal).transformDirection(solid.object.matrixWorld).dot(camera.position) >
+        1e-6,
     )
     return {
       id: solid.id,
@@ -177,7 +178,11 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
       polygons: faces.map((f) => ({
         shape: draw(f.points) + 'Z',
         fill: f.fill,
-        details: f.detail.map((line) => ({ shape: draw(line.points), fill: line.fill, weight: line.weight })),
+        details: f.detail.map((line) => ({
+          shape: draw(line.points),
+          fill: line.fill,
+          weight: line.weight,
+        })),
       })),
     }
   })

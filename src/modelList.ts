@@ -1,4 +1,4 @@
-import {attachment} from './anchors'
+import { attachment } from './anchors'
 import { nextId, stock } from './example'
 import type { Device, Kind, Project, Vec } from './model'
 
@@ -22,13 +22,9 @@ const hints: [Kind, RegExp][] = [
   ['keyboard', /\b(keyboard|mx keys|keychron)\b/i],
   ['speaker', /\b(speakers?|soundbar)\b/i],
   ['strip', /\b(strip|surge protector)\b/i],
-  [
-    'monitor',
-    /\b(monitor|display|screen|ultrasharp|[puseg]\d{4}[a-z]{1,4})\b/i,
-  ],
+  ['monitor', /\b(monitor|display|screen|ultrasharp|[puseg]\d{4}[a-z]{1,4})\b/i],
 ]
-export const inferKind = (s: string) =>
-  hints.find(([, test]) => test.test(s))?.[0]
+export const inferKind = (s: string) => hints.find(([, test]) => test.test(s))?.[0]
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
 export function parseModels(input: string, p: Project) {
@@ -44,8 +40,7 @@ export function parseModels(input: string, p: Project) {
       throw new Error('Check each quantity and use names up to 120 characters.')
     total += count
     if (total > 32) throw new Error('Review up to 32 devices at a time.')
-    if (p.devices.length + total > 256)
-      throw new Error('This project can hold 256 devices.')
+    if (p.devices.length + total > 256) throw new Error('This project can hold 256 devices.')
     const key = normalize(name)
     const existing = p.devices.find((d) => normalize(d.name) === key)
     const row = rows.get(key)
@@ -64,38 +59,27 @@ export function parseModels(input: string, p: Project) {
 
 export function prototypeFor(row: ModelRow) {
   if (!row.kind) return
-  return row.existing?.kind === row.kind
-    ? row.existing
-    : stock(row.kind, 'preview')
+  return row.existing?.kind === row.kind ? row.existing : stock(row.kind, 'preview')
 }
 
 export function validMeasurements(row: ModelRow) {
-  return row.measurements.every(
-    (s) => !s || (Number(s) >= 0.01 && Number(s) <= 100000),
-  )
+  return row.measurements.every((s) => !s || (Number(s) >= 0.01 && Number(s) <= 100000))
 }
 
 function place(p: Project, device: Device, all: Device[]): Vec {
   const { width, depth, thickness } = p.desk
   const [w, h, d] = device.size
   const siblings = all.filter((v) => v.parent === device.parent)
-  if (device.parent === 'floor')
-    return [width / 2 + w / 2 + 80 + siblings.length * (w + 30), 0, 0]
-  if (device.kind === 'tray')
-    return [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
+  if (device.parent === 'floor') return [width / 2 + w / 2 + 80 + siblings.length * (w + 30), 0, 0]
+  if (device.kind === 'tray') return [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
   const right = Math.max(0, (width - w) / 2 - 15)
   const far = Math.max(0, (depth - d) / 2 - 15)
   const front = ['keyboard', 'mouse'].includes(device.kind)
-  const z = front
-    ? far
-    : device.kind === 'arm'
-      ? -Math.max(0, depth / 2 - 100)
-      : -far
+  const z = front ? far : device.kind === 'arm' ? -Math.max(0, depth / 2 - 100) : -far
   // Test a small set of positions on the top. Leave exact placement to the editor.
   const choices: Vec[] = []
   for (const candidateZ of [z, 0, -z])
-    for (const x of [0, -right, right, -right / 2, right / 2])
-      choices.push([x, 0, candidateZ])
+    for (const x of [0, -right, right, -right / 2, right / 2]) choices.push([x, 0, candidateZ])
   const clear = choices.find(([x, , z]) =>
     siblings.every(
       (s) =>
@@ -124,8 +108,7 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
   const batch: Device[] = []
   for (const row of rows) {
     const template = prototypeFor(row)
-    if (!template || !validMeasurements(row))
-      throw new Error('Check the equipment type and dimensions.')
+    if (!template || !validMeasurements(row)) throw new Error('Check the equipment type and dimensions.')
     for (let i = 0; i < row.count; i++) {
       const all = [...p.devices, ...batch]
       const device = structuredClone(template)
@@ -133,15 +116,9 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
       device.name = row.name
       device.parent = device.kind === 'tower' ? 'floor' : 'desk'
       if (row.source) device.sources = [row.source]
-      if (
-        row.source ||
-        row.measurements.some(Boolean) ||
-        template !== row.existing
-      )
+      if (row.source || row.measurements.some(Boolean) || template !== row.existing)
         device.profile =
-          row.name +
-          ' · v1 · ' +
-          (row.measurements.every(Boolean) ? 'manual size' : 'approximate size')
+          row.name + ' · v1 · ' + (row.measurements.every(Boolean) ? 'manual size' : 'approximate size')
       row.measurements.forEach((s, axis) => {
         if (!s) return
         const factor = Number(s) / device.size[axis]
@@ -153,12 +130,31 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
     }
   }
   // Pair only newly added displays with unoccupied arms, regardless of list order.
-  const mounted={...p,devices:[...p.devices,...batch]}
-  const free=mounted.devices.filter(d=>d.kind==='arm'&&!mounted.devices.some(other=>other.parent===d.id))
-  for(const device of batch){
-    if(device.kind!=='monitor'||!free.length)continue
-    device.parent=free.shift()!.id
-    device.at=attachment(mounted,device,device.parent)
+  const mounted = { ...p, devices: [...p.devices, ...batch] }
+  const free = mounted.devices.filter(
+    (d) => d.kind === 'arm' && !mounted.devices.some((other) => other.parent === d.id),
+  )
+  for (const device of batch) {
+    if (device.kind !== 'monitor' || !free.length) continue
+    device.parent = free.shift()!.id
+    device.at = attachment(mounted, device, device.parent)
+  }
+  // When the first display group is added, centre its bases by display
+  // width. Never shift equipment that was in the setup before this import.
+  const attached = batch.filter(
+    (d) => d.kind === 'monitor' && batch.some((a) => a.kind === 'arm' && a.id === d.parent),
+  )
+  if (attached.length && !p.devices.some((d) => d.kind === 'arm' || d.kind === 'monitor')) {
+    const gap = 22
+    const span = attached.reduce((total, d) => total + d.size[0] + gap, -gap)
+    let edge = -span / 2
+    for (const display of attached) {
+      const arm = batch.find((a) => a.id === display.parent)!
+      const centre = edge + display.size[0] / 2
+      const margin = Math.max(0, p.desk.width / 2 - arm.size[0])
+      arm.at = [Math.min(margin, Math.max(-margin, centre)), 0, -Math.max(0, p.desk.depth / 2 - 100)]
+      edge += display.size[0] + gap
+    }
   }
   return batch
 }
@@ -166,18 +162,9 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
 // Offer a size only when the extract gives both axis labels and metric units.
 // The operator chooses whether the variant and measurements match their item.
 export function suggestedSize(text: string): Vec | undefined {
-  if (
-    /\b(packag\w*|shipping|carton|stand|minimum|maximum|adjustable)\b/i.test(
-      text,
-    )
-  )
-    return
+  if (/\b(packag\w*|shipping|carton|stand|minimum|maximum|adjustable)\b/i.test(text)) return
   const size: Vec = [0, 0, 0]
-  const fields = [
-    ...text.matchAll(
-      /\b(width|height|depth)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm)\b/gi,
-    ),
-  ]
+  const fields = [...text.matchAll(/\b(width|height|depth)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm)\b/gi)]
   if (fields.length === 3) {
     for (const [, axis, n, unit] of fields) {
       size[['width', 'height', 'depth'].indexOf(axis.toLowerCase())] =
@@ -191,9 +178,7 @@ export function suggestedSize(text: string): Vec | undefined {
       )
     if (!ordered) return
     for (let i = 1; i <= 3; i++)
-      size['whd'.indexOf(ordered[i])] =
-        Number(ordered[i + 3]) * (ordered[7] === 'cm' ? 10 : 1)
+      size['whd'.indexOf(ordered[i])] = Number(ordered[i + 3]) * (ordered[7] === 'cm' ? 10 : 1)
   }
-  if (size.every((n) => n >= 1 && n <= 10000))
-    return size.map((n) => Math.round(n * 100) / 100) as Vec
+  if (size.every((n) => n >= 1 && n <= 10000)) return size.map((n) => Math.round(n * 100) / 100) as Vec
 }

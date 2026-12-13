@@ -6,7 +6,7 @@ import { measure, route, world } from './geometry'
 import { initialCamera, path, projection, surfaces } from './drawing'
 import type { CameraState, Point } from './drawing'
 import { stock } from './stock'
-import {closestSegment,insertClip} from './anchors'
+import { closestSegment, insertClip } from './anchors'
 import { moved } from './placement'
 import './workspace.css'
 
@@ -130,7 +130,9 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
               stroke={active ? colors : graphite}
               strokeWidth={active ? 1.65 : 1.02}
             >
-              <title>{device ? device.id + ' · ' + device.name + ' · drag to move' : 'Standing desk'}</title>
+              <title>
+                {device ? device.id + ' · ' + device.name + ' · drag to move' : 'Standing desk'}
+              </title>
               {polygons.map((face, i) => (
                 <g key={i}>
                   <path d={face.shape} fill={active ? '#fff2df' : face.fill} />
@@ -181,7 +183,11 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
               <title>{cable.id + ' · ' + cable.name}</title>
               <path d={line} stroke="transparent" strokeWidth="9" />
               <path d={line} stroke={paper} strokeWidth={active ? 5 : 3} />
-              <path d={line} strokeWidth={active ? 2.9 : 1.7} strokeDasharray={active ? undefined : '6 3'} />
+              <path
+                d={line}
+                strokeWidth={active ? 2.9 : 1.7}
+                strokeDasharray={active ? undefined : '6 3'}
+              />
               {points.map(([x, y], i) => {
                 const end = i === 0 || i === points.length - 1
                 const label = end ? (i === 0 ? cable.from : cable.to) : undefined
@@ -214,7 +220,19 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
                       <circle r={active ? 4 : 3} fill={paper} strokeWidth={active ? 2 : 1.3} />
                     )}
                     {xray && active && !end && (
-                      <text style={{paintOrder:'stroke',stroke:paper,strokeWidth:3,pointerEvents:'none'}} y="-8" fontSize="11" fill={graphite} stroke="none" textAnchor="middle">
+                      <text
+                        style={{
+                          paintOrder: 'stroke',
+                          stroke: paper,
+                          strokeWidth: 3,
+                          pointerEvents: 'none',
+                        }}
+                        y="-8"
+                        fontSize="11"
+                        fill={graphite}
+                        stroke="none"
+                        textAnchor="middle"
+                      >
                         {i}
                       </text>
                     )}
@@ -381,8 +399,11 @@ function Pane({
     return () => observer.disconnect()
   }, [])
   // The camera includes the full travel envelope, so animation alone does not need a refit.
-  const {width:span,depth,thickness,min,max}=fit.desk
-  const camera = useMemo(() => projection(fit, view, width, height, state), [fit.devices,fit.cables,span,depth,thickness,min,max,view,width,height,state])
+  const { width: span, depth, thickness, min, max } = fit.desk
+  const camera = useMemo(
+    () => projection(fit, view, width, height, state),
+    [fit.devices, fit.cables, span, depth, thickness, min, max, view, width, height, state],
+  )
   function zoom(factor: number, focus?: Point) {
     setState((old) => {
       const zoom = Math.max(0.4, Math.min(6, old.zoom * factor))
@@ -443,18 +464,22 @@ function Pane({
         height={height}
         aria-label={view + ' physical workspace'}
         onPointerDown={down}
-        onDoubleClick={e=>{
+        onDoubleClick={(e) => {
           // Pointer capture routes clicks to the SVG. Hit-test the release point
           // so a double-click still addresses the visible segment.
-          const target=document.elementFromPoint(e.clientX,e.clientY)
-          if(!target||!e.currentTarget.contains(target)||target.closest('[data-clip]'))return
-          const id=target.closest('.pw-cable')?.getAttribute('data-id')
-          const cable=project.cables.find(c=>c.id===id)
-          if(!cable)return
-          const rect=e.currentTarget.getBoundingClientRect()
-          const {segment,t}=closestSegment(route(project,cable).map(camera.point),[e.clientX-rect.left,e.clientY-rect.top])
-          const next=insertClip(project,cable,segment,t)
-          if(next!==cable)onChange({...project,cables:project.cables.map(c=>c===cable?next:c)})
+          const target = document.elementFromPoint(e.clientX, e.clientY)
+          if (!target || !e.currentTarget.contains(target) || target.closest('[data-clip]')) return
+          const id = target.closest('.pw-cable')?.getAttribute('data-id')
+          const cable = project.cables.find((c) => c.id === id)
+          if (!cable) return
+          const rect = e.currentTarget.getBoundingClientRect()
+          const { segment, t } = closestSegment(route(project, cable).map(camera.point), [
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+          ])
+          const next = insertClip(project, cable, segment, t)
+          if (next !== cable)
+            onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) })
         }}
         onPointerMove={move}
         onPointerUp={finish}

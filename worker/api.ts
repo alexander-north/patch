@@ -34,8 +34,7 @@ projects.use('*', async (c, next) => {
   c.set('owner', user.id)
   if (
     ['POST', 'PUT'].includes(c.req.method) &&
-    c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !==
-      'application/json'
+    c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
   ) {
     return c.json({ error: 'Expected JSON.' }, 415)
   }
@@ -65,26 +64,28 @@ projects.get('/', async (c) => {
   return c.json({ projects: rows.results })
 })
 
-projects.get('/:id/revisions', async c => {
-  const rows=await c.env.DB.prepare(
-   `SELECT p.id,r.name,r.revision,r.updated_at AS updatedAt FROM projects p
+projects.get('/:id/revisions', async (c) => {
+  const rows = await c.env.DB.prepare(
+    `SELECT p.id,r.name,r.revision,r.updated_at AS updatedAt FROM projects p
     JOIN revisions r ON r.project_id=p.id WHERE p.id=? AND p.user_id=?
-    ORDER BY r.revision DESC LIMIT 100`
-  ).bind(c.req.param('id'),c.get('owner')).all()
-  if(!rows.results.length)return c.json(missing,404)
-  return c.json({revisions:rows.results})
+    ORDER BY r.revision DESC LIMIT 100`,
+  )
+    .bind(c.req.param('id'), c.get('owner'))
+    .all()
+  if (!rows.results.length) return c.json(missing, 404)
+  return c.json({ revisions: rows.results })
 })
 
 projects.get('/:id', async (c) => {
   const id = c.req.param('id')
-  const revision=c.req.query('revision')
-  if(revision!==undefined&&!/^[1-9][0-9]{0,9}$/.test(revision))return c.json(missing,404)
+  const revision = c.req.query('revision')
+  if (revision !== undefined && !/^[1-9][0-9]{0,9}$/.test(revision)) return c.json(missing, 404)
   const row = await c.env.DB.prepare(
     `SELECT r.revision,r.document FROM projects p
    JOIN revisions r ON r.project_id=p.id WHERE p.id=? AND p.user_id=? AND (? IS NULL OR r.revision=?)
    ORDER BY r.revision DESC LIMIT 1`,
   )
-    .bind(id,c.get('owner'),revision??null,revision??null)
+    .bind(id, c.get('owner'), revision ?? null, revision ?? null)
     .first<{ revision: number; document: string }>()
   if (!row) return c.json(missing, 404)
   return c.json({
@@ -101,19 +102,10 @@ projects.post('/', async (c) => {
   const id = crypto.randomUUID()
   const db = c.env.DB
   await db.batch([
+    db.prepare('INSERT INTO projects(id,user_id) VALUES(?,?)').bind(id, c.get('owner')),
     db
-      .prepare('INSERT INTO projects(id,user_id) VALUES(?,?)')
-      .bind(id, c.get('owner')),
-    db
-      .prepare(
-        'INSERT INTO revisions(project_id,revision,name,document,updated_at) VALUES(?,1,?,?,?)',
-      )
-      .bind(
-        id,
-        project.name,
-        JSON.stringify(project),
-        new Date().toISOString(),
-      ),
+      .prepare('INSERT INTO revisions(project_id,revision,name,document,updated_at) VALUES(?,1,?,?,?)')
+      .bind(id, project.name, JSON.stringify(project), new Date().toISOString()),
   ])
   return c.json({ id, revision: 1 }, 201)
 })
@@ -148,14 +140,9 @@ projects.put('/:id', async (c) => {
     .bind(id, owner)
     .first()
   if (!owned) return c.json(missing, 404)
-  return c.json(
-    { error: 'A newer revision exists. Reopen it or save a separate copy.' },
-    409,
-  )
+  return c.json({ error: 'A newer revision exists. Reopen it or save a separate copy.' }, 409)
 })
 
 api.route('/api/projects', projects)
-api.onError((_error, c) =>
-  c.json({ error: 'The service is temporarily unavailable.' }, 503),
-)
+api.onError((_error, c) => c.json({ error: 'The service is temporarily unavailable.' }, 503))
 export default api

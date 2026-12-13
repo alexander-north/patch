@@ -30,7 +30,12 @@ function rotation(degrees: number): Rotation {
 
 // Resolve each attachment chain once. Points attached to the same arm share a
 // joint for the duration of one calculation, never mutating the saved project.
-function frame(p: Project, parent: string, at: Vec, joints = new Map<string, Joint>()): Frame | undefined {
+function frame(
+  p: Project,
+  parent: string,
+  at: Vec,
+  joints = new Map<string, Joint>(),
+): Frame | undefined {
   const chain: Step[] = []
   while (parent !== 'desk' && parent !== 'floor') {
     const device = p.devices.find((d) => d.id === parent)
@@ -116,7 +121,12 @@ export const ANGLE_STEP = 5
 const sweep = Array.from({ length: 120 / ANGLE_STEP + 1 }, (_, i) => rotation(-60 + i * ANGLE_STEP))
 const EPSILON = 1e-8 // mm, absorb floating point noise at exact equality
 function compare(c: Cable, length: number): { status: Reach; margin: number | null } {
-  if (c.length == null || !Number.isFinite(c.length) || !Number.isFinite(length) || !Number.isFinite(c.slack))
+  if (
+    c.length == null ||
+    !Number.isFinite(c.length) ||
+    !Number.isFinite(length) ||
+    !Number.isFinite(c.slack)
+  )
     return { status: 'unknown', margin: null }
   const extra = c.length - length
   const margin = extra - c.slack
