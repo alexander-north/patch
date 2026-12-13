@@ -3,6 +3,7 @@ import type { Cable, End, Project } from './model'
 import { ANGLE_STEP, measure } from './geometry'
 import type { Measurement, Reach } from './geometry'
 import { analyze, resolveEnd } from './analysis'
+import { compareRatings, hasValues, verdictText } from './capabilities'
 import { RouteFigure } from './RouteFigure'
 import './schedule.css'
 
@@ -65,6 +66,22 @@ function ReachCell({m,c}: {m:Measurement;c:Cable}) {
   )
 }
 
+function Requirements({p,c}: {p:Project;c:Cable}) {
+  const checks = compareRatings(p,c)
+  const unknown = checks.filter(check => !hasValues(check))
+  return <>
+    {checks.filter(hasValues).map(check =>
+      <span key={check.key}>
+        <strong>{check.label} · {verdictText(check)}</strong>
+        {check.requested && ' · Need '+check.requested}
+        {' · '+check.values.map(v => v.label+' '+(v.value ?? 'unknown')).join(' · ')}
+        {check.evidence.length > 0 && ' — '+check.evidence.join(' ')}
+      </span>
+    )}
+    {!!unknown.length && <span>Unknown · {unknown.map(check => check.label.toLowerCase()).join(', ')}</span>}
+  </>
+}
+
 function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
   const {project:p,rows}=props
   return <>
@@ -107,6 +124,7 @@ function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
                   Peak at {number(m.height)} mm · {number(m.angle)}° &nbsp; / &nbsp;
                   Allow {metres(m.worst+c.slack)} m with slack
                 </> : 'Route incomplete'}
+                <Requirements p={p} c={c}/>
                 {issues.map((issue,i) => <span key={i}>{issue.message}</span>)}
               </td>
             </tr>
@@ -119,8 +137,8 @@ function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
         Low slack means the cable reaches without the full allowance. A dash indicates missing data.</p>
       <p><strong>Estimate.</strong> Straight segments between points. Desk travel limits and arm rotation
         from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. Verify clearance and bends on site.</p>
-      <p><strong>Capabilities.</strong> Signal, data rate and power requirements remain unconfirmed.
-        Matching connectors alone cannot establish support.</p>
+      <p><strong>Capabilities.</strong> Each check compares the entered requirements with the two ports and cable.
+        Display entries must match exactly. Protocols and upstream links are unchecked.</p>
     </div>
   </>
 }
