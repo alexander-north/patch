@@ -15,7 +15,7 @@ import { constrained, removeItem } from './editing'
 import { resized } from './snapping'
 import { placeDevice } from './placement'
 import { motion } from './motion'
-import { ViewTransition, useState } from 'react'
+import { useState } from 'react'
 import { attachment, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
 import { angleFor, setAngle, atWorst, poseLabel } from './arms'
@@ -208,6 +208,10 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             commit={(s) => update({ slack: +s })}
           />
         </div>
+        {/* Keep the action above conditional results so blur cannot move it out from under the pointer. */}
+        <button className="outline wide" onClick={() => edit(atWorst(p, m))}>
+          Show worst pose
+        </button>
         <div className={'reach ' + m.currentStatus}>
           <div className="row">
             <b>
@@ -258,9 +262,6 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <b>{mm(Math.abs(m.margin))}</b>
           </div>
         )}
-        <button className="outline wide" onClick={() => edit(atWorst(p, m))}>
-          Show worst pose
-        </button>
       </section>
       <Divider label="length checks" />
       <section>
@@ -289,35 +290,33 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
           a desk edge.
         </p>
         {c.anchors.map((a, i) => (
-          <ViewTransition key={a.id} update="row-motion" enter="appear" exit="disappear">
-            <details>
-              <summary>
-                <span className="mono">{i + 1}</span> {a.name}
-              </summary>
-              <Field label="Name" value={a.name} commit={(name) => anchor(a, { name })} />
-              <Parent p={p} parent={a.parent} change={(parent) => anchor(a, reparent(p, a, parent))} />
-              <Vector value={a.at} commit={(at) => anchor(a, { at })} />
-              <div className="row">
-                <span>Offset · mm</span>
-                <button disabled={!i} title="Move earlier" onClick={() => motion(() => swap(i, i - 1))}>
-                  <ArrowUp />
-                </button>
-                <button
-                  disabled={i === c.anchors.length - 1}
-                  title="Move later"
-                  onClick={() => motion(() => swap(i, i + 1))}
-                >
-                  <ArrowDown />
-                </button>
-                <button
-                  title="Remove clip"
-                  onClick={() => motion(() => update({ anchors: c.anchors.filter((x) => x !== a) }))}
-                >
-                  <X />
-                </button>
-              </div>
-            </details>
-          </ViewTransition>
+          <details key={a.id}>
+            <summary>
+              <span className="mono">{i + 1}</span> {a.name}
+            </summary>
+            <Field label="Name" value={a.name} commit={(name) => anchor(a, { name })} />
+            <Parent p={p} parent={a.parent} change={(parent) => anchor(a, reparent(p, a, parent))} />
+            <Vector value={a.at} commit={(at) => anchor(a, { at })} />
+            <div className="row">
+              <span>Offset · mm</span>
+              <button disabled={!i} title="Move earlier" onClick={() => motion(() => swap(i, i - 1))}>
+                <ArrowUp />
+              </button>
+              <button
+                disabled={i === c.anchors.length - 1}
+                title="Move later"
+                onClick={() => motion(() => swap(i, i + 1))}
+              >
+                <ArrowDown />
+              </button>
+              <button
+                title="Remove clip"
+                onClick={() => motion(() => update({ anchors: c.anchors.filter((x) => x !== a) }))}
+              >
+                <X />
+              </button>
+            </div>
+          </details>
         ))}
         <p>Sampled estimate. Clearance and bend radius are unchecked.</p>
       </section>
@@ -449,38 +448,36 @@ function DevicePanel({
             [c.from, c.to].some((e) => e.device === d.id && e.port === s.id),
           )
           return (
-            <ViewTransition key={s.id} update="row-motion" enter="appear" exit="disappear">
-              <details>
-                <summary>
-                  {s.name} <span className="mono">{links.map((c) => c.id).join(', ') || s.role}</span>
-                </summary>
-                <Field label="Label" value={s.name} commit={(name) => port(s, { name })} />
-                <PortOptions port={s} update={(change) => port(s, change)} />
-                <Vector value={s.at} commit={(at) => port(s, { at })} />
-                <PortRatings port={s} update={(change) => port(s, change)} />
-                {links.length ? (
-                  links.map((c) => (
-                    <button key={c.id} onClick={() => select(c.id)}>
-                      {c.id} · {c.name}
-                      <MoveRight />
-                    </button>
-                  ))
-                ) : (
-                  <div className="row">
-                    <button onClick={() => connect(d.id, s.id)}>
-                      Connect
-                      <MoveRight />
-                    </button>
-                    <button
-                      title="Remove port"
-                      onClick={() => motion(() => update({ ports: d.ports.filter((x) => x !== s) }))}
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                )}
-              </details>
-            </ViewTransition>
+            <details key={s.id}>
+              <summary>
+                {s.name} <span className="mono">{links.map((c) => c.id).join(', ') || s.role}</span>
+              </summary>
+              <Field label="Label" value={s.name} commit={(name) => port(s, { name })} />
+              <PortOptions port={s} update={(change) => port(s, change)} />
+              <Vector value={s.at} commit={(at) => port(s, { at })} />
+              <PortRatings port={s} update={(change) => port(s, change)} />
+              {links.length ? (
+                links.map((c) => (
+                  <button key={c.id} onClick={() => select(c.id)}>
+                    {c.id} · {c.name}
+                    <MoveRight />
+                  </button>
+                ))
+              ) : (
+                <div className="row">
+                  <button onClick={() => connect(d.id, s.id)}>
+                    Connect
+                    <MoveRight />
+                  </button>
+                  <button
+                    title="Remove port"
+                    onClick={() => motion(() => update({ ports: d.ports.filter((x) => x !== s) }))}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
+            </details>
           )
         })}
         <p>Enter only confirmed ratings. Leave unverified values blank.</p>

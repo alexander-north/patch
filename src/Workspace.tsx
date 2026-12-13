@@ -1,5 +1,5 @@
 import { motion } from './motion'
-import { ViewTransition, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
@@ -575,17 +575,16 @@ export default function Workspace(props: WorkspaceProps) {
   return (
     <div className={'workspace pw-board pw-' + props.layout}>
       {Array.from({ length: count }, (_, i) => (
-        <ViewTransition enter="appear" exit="disappear" key={i}>
-          <Pane
-            {...props}
-            fit={fit}
-            refit={() => setDragged(undefined)}
-            onChange={onChange}
-            index={i}
-            view={props.views[i] || views[i]}
-            solids={solids}
-          />
-        </ViewTransition>
+        <Pane
+          key={i}
+          {...props}
+          fit={fit}
+          refit={() => setDragged(undefined)}
+          onChange={onChange}
+          index={i}
+          view={props.views[i] || views[i]}
+          solids={solids}
+        />
       ))}
     </div>
   )

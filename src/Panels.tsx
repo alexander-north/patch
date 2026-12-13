@@ -1,5 +1,5 @@
 import { reducedMotion } from './motion'
-import { ViewTransition, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 export function Visibility({
   name,
@@ -14,20 +14,18 @@ export function Visibility({
 }) {
   const title = (muted ? 'Show ' : 'Hide ') + name
   return (
-    <ViewTransition update="row-motion" enter="appear" exit="disappear">
-      <div className={'list-row' + (muted ? ' ghost' : '')}>
-        {children}
-        <button
-          className="visibility"
-          aria-label={title}
-          aria-pressed={muted}
-          title={title}
-          onClick={toggle}
-        >
-          {muted ? <EyeOff /> : <Eye />}
-        </button>
-      </div>
-    </ViewTransition>
+    <div className={'list-row' + (muted ? ' ghost' : '')}>
+      {children}
+      <button
+        className="visibility"
+        aria-label={title}
+        aria-pressed={muted}
+        title={title}
+        onClick={toggle}
+      >
+        {muted ? <EyeOff /> : <Eye />}
+      </button>
+    </div>
   )
 }
 

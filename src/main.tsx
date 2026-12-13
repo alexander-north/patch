@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef, ViewTransition } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { motion, reducedMotion } from './motion'
 import Blueprint from './Blueprint'
 import Schematic from './Schematic'
@@ -745,155 +745,149 @@ function App() {
               <PanelRight />
             </button>
           </div>
-          <ViewTransition>
-            <div className="body">
-              {mode === 'Blueprint' || printing ? (
-                <Blueprint
-                  p={p}
-                  selected={selected}
-                  select={select}
-                  revision={dirty ? undefined : saved?.revision}
-                  initial={
-                    focus !== null
-                      ? [views[focus]]
-                      : views.slice(0, layout === 'grid' ? 4 : layout === 'single' ? 1 : 2)
-                  }
-                />
-              ) : (
-                <>
-                  {left && (
-                    <ViewTransition enter="appear" exit="disappear">
-                      <aside className="library panel">
-                        <div className="paneltitle">
-                          Equipment
-                          <div className="edit-actions">
-                            {currentDevice && (
-                              <button title="Copy device (Ctrl+C)" onClick={copySelection}>
-                                <Copy />
-                              </button>
-                            )}
-                            {copied.current && (
-                              <button title="Paste device (Ctrl+V)" onClick={pasteSelection}>
-                                <ClipboardPaste />
-                              </button>
-                            )}
-                            <button title="Add equipment" onClick={() => open('add')}>
-                              <Plus />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="panelbody devices">
-                          <Visibility
-                            name="Standing desk"
-                            muted={hidden.includes('desk')}
-                            toggle={() => motion(() => visibility('desk'))}
+
+          <div className="body">
+            {mode === 'Blueprint' || printing ? (
+              <Blueprint
+                p={p}
+                selected={selected}
+                select={select}
+                revision={dirty ? undefined : saved?.revision}
+                initial={
+                  focus !== null
+                    ? [views[focus]]
+                    : views.slice(0, layout === 'grid' ? 4 : layout === 'single' ? 1 : 2)
+                }
+              />
+            ) : (
+              <>
+                {left && (
+                  <aside className="library panel">
+                    <div className="paneltitle">
+                      Equipment
+                      <div className="edit-actions">
+                        {currentDevice && (
+                          <button title="Copy device (Ctrl+C)" onClick={copySelection}>
+                            <Copy />
+                          </button>
+                        )}
+                        {copied.current && (
+                          <button title="Paste device (Ctrl+V)" onClick={pasteSelection}>
+                            <ClipboardPaste />
+                          </button>
+                        )}
+                        <button title="Add equipment" onClick={() => open('add')}>
+                          <Plus />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="panelbody devices">
+                      <Visibility
+                        name="Standing desk"
+                        muted={hidden.includes('desk')}
+                        toggle={() => motion(() => visibility('desk'))}
+                      >
+                        <button
+                          onClick={() => pick('desk')}
+                          className={'entry ' + (selected === 'desk' ? 'chosen' : '')}
+                        >
+                          <Glyph kind="desk" />
+                          <span>Standing desk</span>
+                        </button>
+                      </Visibility>
+                      {[...p.devices].sort(hiddenLast).map((d) => (
+                        <Visibility
+                          key={d.id}
+                          name={d.name}
+                          muted={hidden.includes(d.id)}
+                          toggle={() => motion(() => visibility(d.id))}
+                        >
+                          <button
+                            className={'entry ' + (selected === d.id ? 'chosen' : '')}
+                            onClick={() => pick(d.id)}
+                            title={d.id + ' · ' + d.name}
                           >
-                            <button
-                              onClick={() => pick('desk')}
-                              className={'entry ' + (selected === 'desk' ? 'chosen' : '')}
-                            >
-                              <Glyph kind="desk" />
-                              <span>Standing desk</span>
-                            </button>
-                          </Visibility>
-                          {[...p.devices].sort(hiddenLast).map((d) => (
-                            <Visibility
-                              key={d.id}
-                              name={d.name}
-                              muted={hidden.includes(d.id)}
-                              toggle={() => motion(() => visibility(d.id))}
-                            >
-                              <button
-                                className={'entry ' + (selected === d.id ? 'chosen' : '')}
-                                onClick={() => pick(d.id)}
-                                title={d.id + ' · ' + d.name}
-                              >
-                                <Glyph kind={d.kind} />
-                                <span>{d.name}</span>
-                                <i>{d.id}</i>
-                              </button>
-                            </Visibility>
-                          ))}
-                          <button className="wide outline" onClick={() => open('add')}>
-                            <Plus />
-                            Add equipment
+                            <Glyph kind={d.kind} />
+                            <span>{d.name}</span>
+                            <i>{d.id}</i>
                           </button>
-                        </div>
-                        <Divider label="equipment and cables" />
-                        <div className="paneltitle">
-                          Cables
-                          <button title="Connect ports" onClick={() => connect()}>
-                            <Plus />
+                        </Visibility>
+                      ))}
+                      <button className="wide outline" onClick={() => open('add')}>
+                        <Plus />
+                        Add equipment
+                      </button>
+                    </div>
+                    <Divider label="equipment and cables" />
+                    <div className="paneltitle">
+                      Cables
+                      <button title="Connect ports" onClick={() => connect()}>
+                        <Plus />
+                      </button>
+                    </div>
+                    <div className="panelbody wire-list">
+                      {[...cables].sort(hiddenLast).map((c) => (
+                        <Visibility
+                          key={c.id}
+                          name={c.id}
+                          muted={hidden.includes(c.id)}
+                          toggle={() => motion(() => visibility(c.id))}
+                        >
+                          <button
+                            onClick={() => pick(c.id)}
+                            className={'entry ' + (selected === c.id ? 'chosen' : '')}
+                          >
+                            <i>{c.id}</i>
+                            <span>{c.name}</span>
+                            <em className={'dot ' + c.m.status} title="Full travel">
+                              {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
+                            </em>
+                            <ReachSummary m={c.m} />
                           </button>
-                        </div>
-                        <div className="panelbody wire-list">
-                          {[...cables].sort(hiddenLast).map((c) => (
-                            <Visibility
-                              key={c.id}
-                              name={c.id}
-                              muted={hidden.includes(c.id)}
-                              toggle={() => motion(() => visibility(c.id))}
-                            >
-                              <button
-                                onClick={() => pick(c.id)}
-                                className={'entry ' + (selected === c.id ? 'chosen' : '')}
-                              >
-                                <i>{c.id}</i>
-                                <span>{c.name}</span>
-                                <em className={'dot ' + c.m.status} title="Full travel">
-                                  {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
-                                </em>
-                                <ReachSummary m={c.m} />
-                              </button>
-                            </Visibility>
-                          ))}
-                          <button className="wide outline" onClick={() => connect()}>
-                            <Route />
-                            Connect ports
-                          </button>
-                        </div>
-                        <Divider side="left" label="equipment panel" />
-                      </aside>
-                    </ViewTransition>
-                  )}
-                  <ViewTransition>
-                    <main className="stage">
-                      {mode === 'Schematic' ? (
-                        <Schematic
-                          {...props}
-                          select={select}
-                          connect={(a, b) => connect(a.device, a.port, b)}
+                        </Visibility>
+                      ))}
+                      <button className="wide outline" onClick={() => connect()}>
+                        <Route />
+                        Connect ports
+                      </button>
+                    </div>
+                    <Divider side="left" label="equipment panel" />
+                  </aside>
+                )}
+
+                <main className="stage">
+                  {mode === 'Schematic' ? (
+                    <Schematic
+                      {...props}
+                      select={select}
+                      connect={(a, b) => connect(a.device, a.port, b)}
+                    />
+                  ) : (
+                    <>
+                      <div className="canvas">
+                        <Workspace
+                          project={p}
+                          hidden={hidden}
+                          animating={target !== null}
+                          selected={selected}
+                          onSelect={select}
+                          onChange={edit}
+                          xray={xray}
+                          layout={focus === null ? layout : 'single'}
+                          views={focus === null ? views : [views[focus]]}
+                          onExpand={(i) => motion(() => expand(focus === null ? i : null))}
+                          onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
                         />
-                      ) : (
-                        <>
-                          <div className="canvas">
-                            <Workspace
-                              project={p}
-                              hidden={hidden}
-                              animating={target !== null}
-                              selected={selected}
-                              onSelect={select}
-                              onChange={edit}
-                              xray={xray}
-                              layout={focus === null ? layout : 'single'}
-                              views={focus === null ? views : [views[focus]]}
-                              onExpand={(i) => motion(() => expand(focus === null ? i : null))}
-                              onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
-                            />
-                          </div>
-                        </>
-                      )}
-                    </main>
-                  </ViewTransition>
-                  {right && (
-                    <ViewTransition enter="appear" exit="disappear">
-                      <Inspector {...props} connect={connect} />
-                    </ViewTransition>
+                      </div>
+                    </>
                   )}
-                </>
-              )}
-            </div>
-          </ViewTransition>
+                </main>
+
+                {right && <Inspector {...props} connect={connect} />}
+              </>
+            )}
+          </div>
+
           <footer className="status">
             {issue ? (
               <button

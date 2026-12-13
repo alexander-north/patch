@@ -103,27 +103,14 @@
     animation: patch-fade 240ms ease-out;
   }
 
-  /* React names the affected surfaces only during discrete updates. */
-  ::view-transition {
-    pointer-events: none;
-  }
-  ::view-transition-group(*) {
-    animation-duration: var(--layout-time);
-    animation-timing-function: var(--ease);
-  }
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation-duration: 300ms;
-    animation-timing-function: ease-in-out;
-  }
-  ::view-transition-group(.row-motion) {
-    animation-duration: 340ms;
-  }
-  ::view-transition-new(.appear) {
-    animation: patch-rise 320ms var(--ease);
-  }
-  ::view-transition-old(.disappear) {
-    animation: patch-rise 220ms ease-in reverse;
+  .list-row,
+  .panel,
+  .desk-gallery article,
+  .pw-pane,
+  .sg-board,
+  .blueprint,
+  .inspector details {
+    animation: patch-fade 250ms ease-out;
   }
 }
 
@@ -136,13 +123,5 @@
   from {
     opacity: 0;
     translate: 0 6px;
-  }
-}
-
-@media print, (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-new(*),
-  ::view-transition-old(*) {
-    animation: none !important;
   }
 }
