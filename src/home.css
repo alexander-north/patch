@@ -66,7 +66,9 @@
   position: relative;
   min-width: 0;
 }
-.desk-gallery button.desk-card {
+.desk-gallery .desk-card {
+  text-decoration: none;
+  color: inherit;
   display: block;
   width: 100%;
   padding: 0;
@@ -112,15 +114,54 @@
 .desk-caption small {
   font-weight: 440;
 }
-.desk-gallery .desk-card.studio-sample {
+.public-desks {
+  margin-top: 36px;
+}
+.example-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 16px;
+}
+.example-heading h2 {
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+.public-desks .desk-gallery {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1060px) {
+  .public-desks .desk-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 545px) {
+  .public-desks .desk-gallery {
+    grid-template-columns: 1fr;
+  }
+}
+.public-desks .desk-preview {
+  overflow: hidden;
+}
+.public-desks .desk-preview svg {
+  transform: scale(1.15);
+}
+.public-desks .desk-caption {
+  padding-right: 40px;
+}
+.public-desks .desk-card {
   border-style: dashed;
   border-color: #ccb8a6;
 }
-.desk-gallery .studio-sample small,
-.studio-sample > .lucide {
+.public-desks .desk-caption small,
+.public-desks .desk-card > .lucide {
   color: var(--accent);
 }
-.studio-sample > .lucide {
+.public-desks .desk-card > .lucide {
   position: absolute;
   bottom: 27px;
   right: 19px;

@@ -39,6 +39,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
 import type { End, Layout, Project, View } from './model'
 import { example, empty } from './example'
+import { copyDesk, findDesk, publicDesks, type DeskExample } from './publicDesks'
 import { Home, Account } from './Home'
 import { Divider, Visibility } from './Panels'
 import { constrained, pasteDevice, removeItem } from './editing'
@@ -65,6 +66,7 @@ function selection(p: Project, id: string) {
   return ''
 }
 const auth = new URLSearchParams(location.search).get('auth')
+const initialSample = findDesk(location.hash)
 let restoredDraft = false
 function boot() {
   if (auth) {
@@ -78,7 +80,7 @@ function boot() {
         return doc
       } catch {}
   }
-  return example()
+  return initialSample ? copyDesk(initialSample) : example()
 }
 const layouts = [
   ['single', Square, 'Single view'],
@@ -92,7 +94,7 @@ function App() {
   const [userId, identify] = useState<string | null>(null)
   const user = !!userId
   const [ready, authenticated] = useState(import.meta.env.DEV)
-  const [home, browse] = useState(!restoredDraft && location.hash !== '#studio')
+  const [home, browse] = useState(!restoredDraft && !initialSample)
   const [action, choose] = useState<{
     file?: FileRow
     kind: 'New project' | 'Duplicate' | 'Rename'
@@ -193,13 +195,13 @@ function App() {
     connectTo(to)
     open('connect')
   }
-  function load(project: Project, meta?: Saved) {
-    if (dirty && !confirm('Replace this setup? Unsaved edits will be lost.')) return
+  function load(project: Project, meta?: Saved, sample?: DeskExample) {
+    if (dirty && !confirm('Replace this setup? Unsaved edits will be lost.')) return false
     go(null)
     page('Workspace')
     browse(false)
-    history.replaceState({}, '', project.name === 'Studio desk' && !meta ? '#studio' : '#editor')
-    setFresh(project.name === 'Studio desk')
+    history.replaceState({}, '', sample ? '#' + sample.slug : '#editor')
+    setFresh(!!sample)
     returned(false)
     setSaved(meta)
     origin.current = project
@@ -208,7 +210,19 @@ function App() {
     set(project)
     restoreViews(project)
     open('')
+    return true
   }
+  function openSample(sample: DeskExample) {
+    return load(copyDesk(sample), undefined, sample)
+  }
+  useEffect(() => {
+    function followLink(event: HashChangeEvent) {
+      const sample = findDesk(location.hash)
+      if (sample && (busy || dialog || !openSample(sample))) history.replaceState({}, '', event.oldURL)
+    }
+    window.addEventListener('hashchange', followLink)
+    return () => window.removeEventListener('hashchange', followLink)
+  })
   useEffect(() => {
     if (import.meta.env.DEV) return
     request<{ user: { id: string } | null }>('/api/me')
@@ -300,6 +314,7 @@ function App() {
         { project: snapshot(), revision: previous?.revision },
       )
       setSaved({ ...data, project: p })
+      history.replaceState({}, '', '#editor')
       open('')
       tell('Saved revision ' + data.revision)
     })
@@ -568,7 +583,7 @@ function App() {
           refreshing={refreshing}
           blocked={!!dialog}
           create={() => nameProject('New project')}
-          sample={() => load(example())}
+          sample={openSample}
           openProject={openFile}
           history={versionsFor}
           duplicate={(f) => nameProject('Duplicate', f)}
@@ -995,7 +1010,7 @@ function App() {
               <Plus />
               New desk
             </button>
-            <button className="outline" onClick={() => load(example())}>
+            <button className="outline" onClick={() => openSample(publicDesks[0])}>
               Load example
             </button>
             {user && (
