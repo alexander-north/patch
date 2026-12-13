@@ -1,11 +1,15 @@
 import type { Cable, Device, End, Project, Vec } from './model'
+import { angleFor } from './arms'
 
 export type Reach = 'short' | 'tight' | 'fits' | 'unknown'
 export type Measurement = {
   current: number
   worst: number
   height: number
+  /** Primary arm angle kept for existing single-arm documents. */
   angle: number
+  /** Independently sampled joints that affect this cable. */
+  angles?: Record<string, number>
   /** Installed minus route minus allowance, in mm. */
   margin: number | null
   currentMargin: number | null
@@ -13,80 +17,88 @@ export type Measurement = {
   currentStatus: Reach
 }
 
-type Frame = { chain: Device[]; lifts: boolean; rotates: boolean; at: Vec }
-type Pose = { height: number; cos: number; sin: number }
+type Rotation = { degrees: number; cos: number; sin: number }
+type Joint = { id: string; start: Rotation; turn: Rotation; links: Link[] }
+type Step = { device: Device; joint?: Joint }
+type Frame = { chain: Step[]; lifts: boolean; at: Vec }
+type Link = { from: Frame; to: Frame }
 
-function pose(height: number, angle: number): Pose {
-  const radians = angle * Math.PI / 180
-  return { height, cos: Math.cos(radians), sin: Math.sin(radians) }
+function rotation(degrees: number): Rotation {
+  const radians = (degrees * Math.PI) / 180
+  return { degrees, cos: Math.cos(radians), sin: Math.sin(radians) }
 }
 
-// Resolve attachment chains once per measurement, then vary only the pose.
-function frame(p: Project, parent: string, at: Vec): Frame | undefined {
-  const chain: Device[] = []
+// Resolve each attachment chain once. Points attached to the same arm share a
+// joint for the duration of one calculation, never mutating the saved project.
+function frame(p: Project, parent: string, at: Vec, joints = new Map<string, Joint>()): Frame | undefined {
+  const chain: Step[] = []
   while (parent !== 'desk' && parent !== 'floor') {
-    const device = p.devices.find(d => d.id === parent)
-    if (!device || chain.includes(device)) return
-    chain.push(device)
+    const device = p.devices.find((d) => d.id === parent)
+    if (!device || chain.some((s) => s.device === device)) return
+    let joint = joints.get(device.id)
+    if (device.kind === 'arm' && !joint) {
+      const start = rotation(angleFor(p, device.id))
+      joint = { id: device.id, start, turn: start, links: [] }
+      joints.set(device.id, joint)
+    }
+    chain.push({ device, joint })
     parent = device.parent
   }
-  return { chain, lifts: parent === 'desk', rotates: chain.some(d => d.kind === 'arm'), at }
+  return { chain, lifts: parent === 'desk', at }
 }
 
-function transform(f: Frame, {height, cos, sin}: Pose): Vec {
-  let [x,y,z] = f.at
-  for (const d of f.chain) {
-    if (d.kind === 'arm') {
+function transform(f: Frame, height: number): Vec {
+  let [x, y, z] = f.at
+  for (const { device, joint } of f.chain) {
+    if (joint) {
+      const { cos, sin } = joint.turn
       const previousX = x
       x = cos * x + sin * z
       z = cos * z - sin * previousX
     }
-    x += d.at[0]
-    y += d.at[1]
-    z += d.at[2]
+    x += device.at[0]
+    y += device.at[1]
+    z += device.at[2]
   }
   return [x, y + (f.lifts ? height : 0), z]
 }
 
 export function world(p: Project, parent: string, at: Vec): Vec {
   const f = frame(p, parent, at)
-  return f ? transform(f, pose(p.desk.height, p.desk.angle)) : [NaN, NaN, NaN]
+  return f ? transform(f, p.desk.height) : [NaN, NaN, NaN]
 }
 
-function points(p: Project, c: Cable): Frame[] {
+function points(p: Project, c: Cable, joints = new Map<string, Joint>()): Frame[] {
   function port(end: End) {
-    const device = p.devices.find(d => d.id === end.device)
-    const socket = device?.ports.find(s => s.id === end.port)
-    return socket && frame(p, end.device, socket.at)
+    const device = p.devices.find((d) => d.id === end.device)
+    const socket = device?.ports.find((s) => s.id === end.port)
+    return socket && frame(p, end.device, socket.at, joints)
   }
-  const all = [port(c.from), ...c.anchors.map(a => frame(p, a.parent, a.at)), port(c.to)]
+  const all = [port(c.from), ...c.anchors.map((a) => frame(p, a.parent, a.at, joints)), port(c.to)]
   return all.every((f): f is Frame => f !== undefined) ? all : []
 }
 
 /** An unresolved endpoint or anchor invalidates the entire route. */
 export function route(p: Project, c: Cable): Vec[] {
-  const current = pose(p.desk.height, p.desk.angle)
-  return points(p,c).map(f => transform(f, current))
+  return points(p, c).map((f) => transform(f, p.desk.height))
 }
 
-function distance(frames: Frame[], at: Pose) {
-  if (!frames.length) return NaN
-  let previous = transform(frames[0], at)
+function distance(links: Link[], height: number) {
   let sum = 0
-  for (let i = 1; i < frames.length; i++) {
-    const next = transform(frames[i], at)
-    sum += Math.hypot(next[0]-previous[0], next[1]-previous[1], next[2]-previous[2])
-    previous = next
+  for (const link of links) {
+    const a = transform(link.from, height),
+      b = transform(link.to, height)
+    sum += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
   }
   return sum
 }
 
 export const ANGLE_STEP = 5
-const angles = Array.from({length: 120 / ANGLE_STEP + 1}, (_, i) => -60 + i * ANGLE_STEP)
+const sweep = Array.from({ length: 120 / ANGLE_STEP + 1 }, (_, i) => rotation(-60 + i * ANGLE_STEP))
 const EPSILON = 1e-8 // mm, absorb floating point noise at exact equality
-function compare(c: Cable, length: number): {status: Reach; margin: number | null} {
+function compare(c: Cable, length: number): { status: Reach; margin: number | null } {
   if (c.length == null || !Number.isFinite(c.length) || !Number.isFinite(length) || !Number.isFinite(c.slack))
-    return {status: 'unknown', margin: null}
+    return { status: 'unknown', margin: null }
   const extra = c.length - length
   const margin = extra - c.slack
   return {
@@ -95,29 +107,96 @@ function compare(c: Cable, length: number): {status: Reach; margin: number | nul
   }
 }
 
-/** Raw lengths exclude service slack. Compare the present pose and sampled maximum separately. */
-export function measure(p: Project, c: Cable): Measurement {
-  const frames = points(p,c)
-  const desk = p.desk
-  const current = distance(frames, pose(desk.height, desk.angle))
-  let worst = current
-  let {height, angle} = desk
-  // For a fixed angle each segment length is convex in height. A sum of those
-  // lengths reaches its maximum at one of the travel limits.
-  const heights = frames.some(f => f.lifts) && frames.some(f => !f.lifts)
-    ? [desk.min, desk.max] : [desk.height]
-  const orientations = frames.some(f => f.rotates) ? [desk.angle, ...angles] : [desk.angle]
-  for (const a of orientations) {
-    for (const h of heights) {
-      const length = distance(frames, pose(h,a))
-      if (length > worst + EPSILON) {
-        worst = length
-        height = h
-        angle = a
-      }
+/** Sweep only links changed by this joint. Leaves it at its best sampled pose. */
+function maximize(joint: Joint, h: number) {
+  const initial = distance(joint.links, h)
+  let best = initial,
+    turn = joint.turn
+  for (const candidate of sweep) {
+    joint.turn = candidate
+    const length = distance(joint.links, h)
+    if (length > best + EPSILON) {
+      best = length
+      turn = candidate
     }
   }
-  const {status,margin} = compare(c,worst)
-  const {status: currentStatus, margin: currentMargin} = compare(c,current)
-  return {current, worst, height, angle, status, margin, currentStatus, currentMargin}
+  joint.turn = turn
+  return best - initial
+}
+
+/** Raw lengths exclude service slack. Compare the present pose and sampled maximum separately. */
+export function measure(p: Project, c: Cable): Measurement {
+  const joints = new Map<string, Joint>()
+  const frames = points(p, c, joints)
+  const links: Link[] = []
+  for (let i = 1; i < frames.length; i++) {
+    const link = { from: frames[i - 1], to: frames[i] }
+    links.push(link)
+    // A common ancestor rotates the complete segment rigidly. Only joints
+    // present on exactly one side of a segment can change its contribution.
+    for (const joint of joints.values()) {
+      const moves = (step: Step) => step.joint === joint
+      if (link.from.chain.some(moves) !== link.to.chain.some(moves)) joint.links.push(link)
+    }
+  }
+  const active = [...joints.values()].filter((j) => j.links.length)
+  const primary = p.devices.find((d) => d.kind === 'arm')
+  const desk = p.desk
+  const current = links.length ? distance(links, desk.height) : NaN
+  let worst = current
+  let { height, angle } = desk
+  const snapshot = () => Object.fromEntries(active.map((j) => [j.id, j.turn.degrees]))
+  let angles = snapshot()
+  function consider(length: number, h: number) {
+    if (length > worst + EPSILON) {
+      worst = length
+      height = h
+      angle = primary ? (joints.get(primary.id)?.turn.degrees ?? desk.angle) : desk.angle
+      angles = snapshot()
+    }
+  }
+
+  // At fixed angles each segment is convex in height, so its sum peaks at a limit.
+  const heights = links.some((l) => l.from.lifts !== l.to.lifts) ? [desk.min, desk.max] : [desk.height]
+  const coupledPair = active.length === 2 && active[0].links.some((l) => active[1].links.includes(l))
+  for (const h of heights) {
+    for (const joint of active) joint.turn = joint.start
+    const base = distance(links, h)
+    consider(base, h)
+    for (const joint of active) {
+      consider(base + maximize(joint, h), h)
+      joint.turn = joint.start
+    }
+    if (coupledPair) {
+      // A shared segment depends on both angles. Check the 5° grid plus the
+      // current positions, without repeatedly measuring the fixed route.
+      const [a, b] = active
+      const initialA = distance(a.links, h)
+      for (const turn of sweep) {
+        a.turn = turn
+        b.turn = b.start
+        const atA = base + distance(a.links, h) - initialA
+        consider(atA + maximize(b, h), h)
+      }
+    } else if (active.length > 1) {
+      // Exact for uncoupled arms. For 3+ coupled arms, also check a bounded
+      // greedy combination instead of taking an exponential Cartesian product.
+      let length = base
+      for (const joint of active) length += maximize(joint, h)
+      consider(length, h)
+    }
+  }
+  const { status, margin } = compare(c, worst)
+  const { status: currentStatus, margin: currentMargin } = compare(c, current)
+  return {
+    current,
+    worst,
+    height,
+    angle,
+    ...(primary ? { angles } : {}),
+    status,
+    margin,
+    currentStatus,
+    currentMargin,
+  }
 }
