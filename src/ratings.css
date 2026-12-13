@@ -1,3 +1,6 @@
+.rt-fields .sample-note {
+  color: var(--accent);
+}
 .rt-fields {
   border-bottom: 1px solid var(--border);
   padding-bottom: 1px;

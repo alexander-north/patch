@@ -21,7 +21,11 @@ export function PortOptions({ port, update, draft = false }: Editor & { draft?: 
             setCustom(value === 'custom')
             if (value !== 'custom') {
               const rename = !!port.name && port.name === port.connector && !!value
-              update({ connector: value, ...(rename ? { name: value } : {}) })
+              update({
+                connector: value,
+                ...(rename ? { name: value } : {}),
+                ...(value !== port.connector && port.ratings?.sample ? { ratings: undefined } : {}),
+              })
             }
           }}
         >
@@ -44,7 +48,9 @@ export function PortOptions({ port, update, draft = false }: Editor & { draft?: 
             label="Custom connector"
             value={port.connector}
             allowBlank
-            commit={(connector) => update({ connector })}
+            commit={(connector) =>
+              update({ connector, ...(port.ratings?.sample ? { ratings: undefined } : {}) })
+            }
           />
         ))}
       <label className="field">
@@ -58,7 +64,7 @@ export function PortOptions({ port, update, draft = false }: Editor & { draft?: 
       </label>
       {/^USB/i.test(port.connector) && (
         <label className="field">
-          Apply a confirmed rating
+          Set a USB value
           <select
             value=""
             onChange={(e) => {

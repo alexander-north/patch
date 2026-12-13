@@ -12,7 +12,13 @@ export type Kind =
   | 'speaker'
   | 'strip'
   | 'tray'
-export type Ratings = { dataGbps?: number; powerW?: number; mode?: string; displayNote?: string }
+export type Ratings = {
+  sample?: true
+  dataGbps?: number
+  powerW?: number
+  mode?: string
+  displayNote?: string
+}
 export type Port = {
   id: string
   name: string

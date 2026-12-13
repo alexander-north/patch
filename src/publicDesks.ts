@@ -1,3 +1,4 @@
+import { rateExample } from './sampleRatings'
 import { cable, empty, end, example, stock } from './example'
 import type { Cable, Project } from './model'
 
@@ -130,7 +131,7 @@ function workstation(shared: boolean) {
       [side * (p.desk.width / 2 + 180), 0, -110],
       shared ? (n === 1 ? 'Left PC' : 'Right PC') : 'Workstation',
     )
-    pc.ports.push({ ...pc.ports[3], id: 'p5', name: 'USB-A 2', at: [92, 192, -225] })
+    pc.ports.push({ ...structuredClone(pc.ports[3]), id: 'p5', name: 'USB-A 2', at: [92, 192, -225] })
     p.devices.push(pc)
     const first = p.cables.length + 1
     const key = cable('C0' + first, 'Keyboard ' + n, end(pc.id, 'p4'), end('K0' + n), 3500)
@@ -161,9 +162,9 @@ function workstation(shared: boolean) {
 
 export const publicDesks = [
   { slug: 'studio', detail: '1 monitor · Stereo speakers', project: example() },
-  { slug: 'dual', detail: '2 monitors · One portrait', project: laptop() },
-  { slug: 'triple', detail: '3 monitors · Angled arms', project: workstation(false) },
-  { slug: 'shared', detail: '2 PCs · 2 keyboards', project: workstation(true) },
+  { slug: 'dual', detail: '2 monitors · One portrait', project: rateExample(laptop()) },
+  { slug: 'triple', detail: '3 monitors · Angled arms', project: rateExample(workstation(false)) },
+  { slug: 'shared', detail: '2 PCs · 2 keyboards', project: rateExample(workstation(true)) },
 ]
 export type DeskExample = (typeof publicDesks)[number]
 export function findDesk(hash: string) {
