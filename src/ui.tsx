@@ -51,6 +51,17 @@ export function mm(n: number) {
   return n > 0 && n < 0.5 ? '<1 mm' : num(n) + ' mm'
 }
 export const statuses = { fits: 'Fits', tight: 'Tight', short: 'Short', unknown: 'Unknown' }
+export function ReachSummary({ m }: { m: import('./geometry').Measurement }) {
+  return (
+    <small
+      className="reach-summary"
+      title="Current position and worst sampled position across full travel"
+    >
+      <strong className={m.currentStatus}>Now {statuses[m.currentStatus]}</strong>{' '}
+      <strong className={m.status}>Full travel {statuses[m.status]}</strong>
+    </small>
+  )
+}
 export function endpoint(p: Project, e: End) {
   const d = p.devices.find((x) => x.id === e.device)
   return (d?.name ?? e.device) + ' · ' + (d?.ports.find((port) => port.id === e.port)?.name ?? e.port)
