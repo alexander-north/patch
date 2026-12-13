@@ -65,14 +65,26 @@ projects.get('/', async (c) => {
   return c.json({ projects: rows.results })
 })
 
+projects.get('/:id/revisions', async c => {
+  const rows=await c.env.DB.prepare(
+   `SELECT p.id,r.name,r.revision,r.updated_at AS updatedAt FROM projects p
+    JOIN revisions r ON r.project_id=p.id WHERE p.id=? AND p.user_id=?
+    ORDER BY r.revision DESC LIMIT 100`
+  ).bind(c.req.param('id'),c.get('owner')).all()
+  if(!rows.results.length)return c.json(missing,404)
+  return c.json({revisions:rows.results})
+})
+
 projects.get('/:id', async (c) => {
   const id = c.req.param('id')
+  const revision=c.req.query('revision')
+  if(revision!==undefined&&!/^[1-9][0-9]{0,9}$/.test(revision))return c.json(missing,404)
   const row = await c.env.DB.prepare(
     `SELECT r.revision,r.document FROM projects p
-   JOIN revisions r ON r.project_id=p.id WHERE p.id=? AND p.user_id=?
+   JOIN revisions r ON r.project_id=p.id WHERE p.id=? AND p.user_id=? AND (? IS NULL OR r.revision=?)
    ORDER BY r.revision DESC LIMIT 1`,
   )
-    .bind(id, c.get('owner'))
+    .bind(id,c.get('owner'),revision??null,revision??null)
     .first<{ revision: number; document: string }>()
   if (!row) return c.json(missing, 404)
   return c.json({

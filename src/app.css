@@ -32,6 +32,8 @@ button.dark:hover:not(:disabled),button.toast:hover{background:#40463d}
 .header,.toolbar{padding:0 16px;border-bottom:1px solid var(--border);gap:6px}
 .brand{letter-spacing:-1.2px;font-size:23px;font-weight:730;gap:9px;margin-right:8px;padding-right:19px;border-right:1px solid var(--border);line-height:1}
 .filename{font-size:14px;letter-spacing:-.3px;font-weight:590;min-width:0}
+.fileline .entry{min-width:0}
+.version small{color:var(--sub);font-size:10px;font-weight:400}
 .filename span,.entry span{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .header .outline,.header .dark{height:33px;padding-inline:14px}
 .sep{margin:0 6px;width:1px;height:19px;background:var(--border)}

@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {useEffect,useState,useRef} from 'react'
 import Blueprint from './Blueprint'
 import Schematic from './Schematic'
-import {Workflow,BookOpen,ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
+import {History,ChevronLeft,Workflow,BookOpen,ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
@@ -15,7 +15,7 @@ import {Add,Connect} from './dialogs'
 import {Inspector} from './Inspector'
 import Workspace from './Workspace'
 
-type Saved={id:string;revision:number;project:Project}
+type Saved={id:string;revision:number;project:Project;historical?:boolean}
 type FileRow={id:string;revision:number;name:string;updatedAt:string}
 const auth=new URLSearchParams(location.search).get('auth')
 let restoredDraft=false
@@ -29,9 +29,9 @@ function boot(){
  return example()
 }
 class ExpiredSession extends Error{}
-async function request(path:string,method='GET',body?:unknown){
+async function request<T=Saved>(path:string,method='GET',body?:unknown){
  const res=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
- const data=await res.json() as Saved & {error?:string;user?:{id:string};projects:FileRow[]}
+ const data=await res.json() as T & {error?:string}
  if(res.status===401)throw new ExpiredSession()
  if(!res.ok)throw Error(data.error||'Could not complete the request.')
  return data
@@ -42,6 +42,7 @@ function App(){
  const [saved,setSaved]=useState<Saved>()
  const [user,sign]=useState(false), [busy,wait]=useState(false)
  const [files,list]=useState<FileRow[]>([])
+ const [versions,historyRows]=useState<FileRow[]>([])
  const [note,tell]=useState(auth==='ok'?'Signed in. Save to keep this setup.':auth?'Sign-in did not complete. Your previous session is unchanged.':'')
  const [selected,select]=useState('C01'),[dialog,open]=useState('')
  const [left,showLeft]=useState(innerWidth>1110),[right,showRight]=useState(innerWidth>780)
@@ -84,7 +85,7 @@ function App(){
  go(null);page('Workspace');setFresh(project.name==='Studio desk');returned(false);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
  }
  useEffect(()=>{
- request('/api/me').then(d=>sign(!!d.user)).catch(()=>tell('Account service unavailable. You can still edit.'))
+ request<{user:{id:string}|null}>('/api/me').then(d=>sign(!!d.user)).catch(()=>tell('Account service unavailable. You can still edit.'))
  },[])
  useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),6500);return()=>clearTimeout(id)},[note])
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{if(leaving.current)return;e.preventDefault();e.returnValue=true};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
@@ -111,15 +112,16 @@ function App(){
  leaving.current=true;location.assign('/auth/login')
  }
  function save(copy=false){
+ if(saved?.historical)copy=true
  if(!user){open('signin');return}
  run(async()=>{
  const previous=copy?undefined:saved
- const data=await request('/api/projects'+(previous?'/'+previous.id:''),previous?'PUT':'POST',{project:p,revision:previous?.revision})
+ const data=await request<Pick<Saved,'id'|'revision'>>('/api/projects'+(previous?'/'+previous.id:''),previous?'PUT':'POST',{project:p,revision:previous?.revision})
  setSaved({...data,project:p});open('');tell('Saved revision '+data.revision)
  })
  }
  function projects(){
- if(user)run(async()=>{list((await request('/api/projects')).projects);open('files')})
+ if(user)run(async()=>{list((await request<{projects:FileRow[]}>('/api/projects')).projects);open('files')})
  else open('files')
  }
  shortcut.current={save:()=>save(),print:()=>{stop();page('Blueprint')}}
@@ -151,11 +153,11 @@ function App(){
  return <div className="app" onPointerDownCapture={e=>{if(target!==null&&!(e.target as HTMLElement).closest('.motionrow .primary'))stop()}}>
  <header className="header">
  <div className="brand"><svg width="29" height="29" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#c84c23"/><path d="M8 24V12a5 5 0 0 1 5-5h6a6 6 0 0 1 0 12h-5v6" fill="none" stroke="white" strokeWidth="2.6"/><circle cx="14" cy="13" r="2" fill="white"/></svg>Patch</div>
- <button className="filename" onClick={projects}><span>{p.name}</span><ChevronDown/></button>
- <span className="muted rev">{dirty?'Unsaved changes':saved?'Revision '+saved.revision:fresh?'Example':'New project'}</span>
+ <button title="Projects and revision history" className="filename" onClick={projects}><span>{p.name}</span><ChevronDown/></button>
+ <span className="muted rev">{dirty?'Unsaved changes':saved?(saved.historical?'History · ':'Revision ')+saved.revision:fresh?'Example':'New project'}</span>
  <div className="grow"/>
  <button className="icon" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={()=>undo()}><Undo2/></button><button className="icon" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={()=>undo(true)}><Redo2/></button>
- <span className="sep"/><button className="outline" disabled={busy} onClick={()=>save()}><Save/>Save</button>
+ <span className="sep"/><button className="outline" disabled={busy} onClick={()=>save()}><Save/>{saved?.historical?'Save a copy':'Save'}</button>
  <button className="dark" onClick={()=>open(user?'account':'signin')}><UserRound/><span>{user?'Account':'Sign in'}</span></button>
  </header>
  <div className="toolbar"><button className={'icon '+(left?'active':'')} disabled={mode==='Blueprint'} title="Equipment panel" onClick={()=>{showLeft(!left);if(innerWidth<980)showRight(false)}}><PanelLeft/></button>
@@ -192,10 +194,15 @@ function App(){
  {dialog==='connect'&&<Connect p={p} from={start} to={end} close={close} done={c=>{edit({...p,cables:[...p.cables,c]});pick(c.id);close()}}/>}
  {dialog==='files'&&<Modal title="Projects" close={close}><Field label="Project name" value={p.name} commit={name=>edit({...p,name})}/>
  <div className="row"><button className="outline" onClick={()=>load(empty())}><Plus/>New desk</button><button className="outline" onClick={()=>load(example())}>Load example</button>{user&&<button className="outline" onClick={()=>save(true)}>Save a copy</button>}</div>
- <h3>Saved projects</h3>{user?files.length?files.map(f=><button className="entry" key={f.id} onClick={()=>run(async()=>{const item=await request('/api/projects/'+f.id);load(item.project,item)})}><FolderOpen/><span>{f.name}</span><i>REV {f.revision}</i></button>):<p>No saved projects yet.</p>:<button className="dark" onClick={()=>open('signin')}>Sign in to open saved desks</button>}</Modal>}
+ <h3>Saved projects</h3>{user?files.length?files.map(f=><div className="row fileline" key={f.id}><button className="entry" onClick={()=>run(async()=>{const item=await request('/api/projects/'+f.id);load(item.project,item)})}><FolderOpen/><span>{f.name}</span><i>REV {f.revision}</i></button><button className="icon" title={'Revision history for '+f.name} onClick={()=>run(async()=>{historyRows((await request<{revisions:FileRow[]}>('/api/projects/'+f.id+'/revisions')).revisions);open('history')})}><History/></button></div>):<p>No saved projects yet.</p>:<button className="dark" onClick={()=>open('signin')}>Sign in to open saved desks</button>}</Modal>}
+ {dialog==='history'&&<Modal title="Revision history" close={close}>
+ <p>Open a previous version to inspect or print it. Saving an older version creates a separate project.</p>
+ {versions.map((v,i)=><button key={v.revision} className="entry version" onClick={()=>run(async()=>{const item=await request('/api/projects/'+v.id+'?revision='+v.revision);load(item.project,{...item,historical:i!==0})})}><i>R{v.revision}</i><span>{v.name}</span><small>{new Date(v.updatedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small></button>)}
+ {versions.length===100&&<p>Showing the 100 most recent revisions.</p>}
+ <button className="outline wide" onClick={projects}><ChevronLeft/>All projects</button></Modal>}
  {(dialog==='signin'||dialog==='reauth')&&<Modal title={dialog==='reauth'?'Session expired':'Save your desk'} close={close}>{dialog==='reauth'&&<p>Your edits are still here. After signing back in, save this draft as a new copy to avoid overwriting changes.</p>}<p>Sign in through North Star Accounts to save and reopen private projects. Your current setup will follow you through sign-in.</p>
  {location.hostname.endsWith('.workers.dev')?<a href="https://patch.northstarsoftware.com/">Open the sign-in site with a fresh sample</a>:<button className="primary wide" onClick={login}>Continue to North Star Accounts</button>}</Modal>}
- {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);returned(false);setFresh(true);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
+ {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);returned(false);setFresh(true);setSaved(undefined);list([]);historyRows([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
  {note&&<button className="toast" onClick={()=>tell('')}>{note}<X/></button>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

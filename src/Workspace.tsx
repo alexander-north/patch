@@ -444,8 +444,10 @@ function Pane({
         aria-label={view + ' physical workspace'}
         onPointerDown={down}
         onDoubleClick={e=>{
-          const target=e.target as Element
-          if(target.closest('[data-clip]'))return
+          // Pointer capture routes clicks to the SVG. Hit-test the release point
+          // so a double-click still addresses the visible segment.
+          const target=document.elementFromPoint(e.clientX,e.clientY)
+          if(!target||!e.currentTarget.contains(target)||target.closest('[data-clip]'))return
           const id=target.closest('.pw-cable')?.getAttribute('data-id')
           const cable=project.cables.find(c=>c.id===id)
           if(!cable)return

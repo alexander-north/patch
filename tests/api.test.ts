@@ -337,6 +337,15 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     project: update,
   })
   assert.deepEqual(await saved.json(), { id, revision: 2 })
+  const history=target+'/revisions'
+  assert.equal((await request(history,other)).status,404)
+  assert.equal((await request(target+'?revision=1',other)).status,404)
+  assert.equal((await request(target+'?revision=1',owner)).status,200)
+  assert.equal((await request(target+'?revision=3',owner)).status,404)
+  assert.equal((await request(target+'?revision=bad',owner)).status,404)
+  const versions=await (await request(history,owner)).json() as {revisions:{revision:number}[]}
+  assert.deepEqual(versions.revisions.map(v=>v.revision),[2,1])
+  assert.deepEqual(await (await request(target+'?revision=1',owner)).json(),{id,revision:1,project})
   assert.equal(
     (await request(target, owner, 'PUT', { revision, project })).status,
     409,
