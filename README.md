@@ -52,7 +52,7 @@ npm run dev
 Vite alone runs the anonymous editor. For a local Worker with isolated D1 storage, build first, then run the following commands. Rebuild after frontend edits.
 
 ```sh
-npm exec -- wrangler d1 migrations apply patch --local
+node node_modules/wrangler/bin/wrangler.js d1 migrations apply patch --local
 npm run preview
 ```
 
@@ -67,10 +67,17 @@ The checked-in Wrangler configuration targets the live Patch service. For a sepa
 3. From a clean checkout, run the checks, tests and build above. Confirm the Cloudflare account, Worker and D1 binding in the dry run. Review pending migrations and record the current working Worker version before releasing. Substitute your database name for `patch` if changed.
 
 ```sh
-npm exec -- wrangler deploy --dry-run
-npm exec -- wrangler d1 migrations list patch --remote
-npm exec -- wrangler d1 migrations apply patch --remote
-npm exec -- wrangler deploy
+npm run check:worker
+```
+
+Confirm Wrangler prints `--dry-run: exiting now.` The script passes the flag directly to Wrangler. Avoid passing it through `npm exec` because npm can consume the flag and cause a live deployment.
+
+Only for an authorized release, review the remote migration list, apply any approved migrations and deploy.
+
+```sh
+node node_modules/wrangler/bin/wrangler.js d1 migrations list patch --remote
+node node_modules/wrangler/bin/wrangler.js d1 migrations apply patch --remote
+npm run deploy
 ```
 
 4. Compare [build.json](https://patch.northstarsoftware.com/build.json) with `git rev-parse --short=10 HEAD`. A dirty build carries a `-dev` suffix. Check [health](https://patch.northstarsoftware.com/api/health), run the sample above, then sign in, save, sign out and reopen after signing in. Check that another identity cannot list or open the project. Verify paper scale on the target printer.
