@@ -1,3 +1,4 @@
+import { rateExample, stockPorts } from './sampleRatings'
 import type { Project, Device, Kind, Port, Vec, Cable, End } from './model'
 export const kinds: Record<Kind, string> = {
   monitor: 'Monitor',
@@ -60,7 +61,16 @@ export function stock(
   } else if (kind === 'speaker') add('3.5 mm', 'in')
   else if (kind === 'strip')
     for (let i = 0; i < 5; i++) add('AC', 'out', (i - 2) * 55, h / 2, 'Outlet ' + (i + 1))
-  return { kind, id, name, at, parent, size, ports, profile: 'Generic ' + kinds[kind] + ' v1' }
+  return {
+    kind,
+    id,
+    name,
+    at,
+    parent,
+    size,
+    ports: stockPorts(kind, size, ports),
+    profile: 'Generic ' + kinds[kind] + ' v1',
+  }
 }
 export const end = (device: string, port = 'p1'): End => ({ device, port })
 export function cable(
@@ -126,5 +136,5 @@ export function example(): Project {
     S02: [340, 530],
     M02: [680, 530],
   }
-  return p
+  return rateExample(p)
 }

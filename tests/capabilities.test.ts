@@ -11,6 +11,11 @@ function setup() {
   const c = p.cables[0]
   const a = resolveEnd(p, c.from).port!
   const b = resolveEnd(p, c.to).port!
+  // This fixture exercises manually entered values without the stock assumptions.
+  delete c.ratings
+  delete c.needs
+  delete a.ratings
+  delete b.ratings
   return { p, c, a, b }
 }
 

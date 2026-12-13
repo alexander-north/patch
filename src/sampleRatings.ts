@@ -1,0 +1,109 @@
+import { resolveEnd } from './analysis'
+import type { Cable, Device, Kind, Port, Project, Ratings } from './model'
+
+// These describe fictional stock components, never an inference about a real socket.
+// Data rates are line rates. Power on a display lead excludes monitor consumption.
+const display = { mode: '2560 × 1440 at 60 Hz', displayNote: '8 bpc RGB, no DSC' }
+const sample = (values: Ratings): Ratings => ({ ...values, sample: true })
+const peripheral = (kind: Kind) => kind === 'keyboard' || kind === 'mouse'
+
+function socket(kind: Kind, connector: string): Ratings | undefined {
+  switch (connector) {
+    case 'DisplayPort':
+      return sample({ ...display, dataGbps: 21.6, powerW: 0 })
+    case 'HDMI':
+      return sample({ ...display, dataGbps: 18, powerW: 0 })
+    case 'USB-A':
+      return sample({ dataGbps: 5, powerW: 4.5 })
+    case 'USB-C':
+      if (peripheral(kind)) return sample({ dataGbps: 0.012, powerW: kind === 'keyboard' ? 1 : 0.5 })
+      if (kind === 'hub') return sample({ dataGbps: 5, powerW: 15 })
+      return sample({ ...display, dataGbps: 10, powerW: kind === 'tower' ? 15 : 60 })
+    case '3.5 mm':
+      return sample({ powerW: 0 })
+    case 'AC':
+      return sample({ powerW: 500 })
+  }
+}
+
+// Separate inputs let the monitor run on mains while its display cable carries video.
+const supplies: Partial<Record<Kind, [string, number]>> = {
+  monitor: ['IEC C14', 30],
+  tower: ['IEC C14', 350],
+  speaker: ['DC barrel', 5],
+  dock: ['DC barrel', 90],
+}
+
+export function stockPorts(kind: Kind, size: Device['size'], ports: Port[]) {
+  const supply = supplies[kind]
+  for (const port of ports) port.ratings ??= socket(kind, port.connector)
+  if (supply && !ports.some((p) => p.id === 'power' || p.connector === supply[0])) {
+    const [connector, powerW] = supply
+    ports.push({
+      id: 'power',
+      name: 'Power input',
+      connector,
+      role: 'in',
+      at: [0, size[1] * 0.22, -size[2] / 2],
+      ratings: sample({ powerW }),
+    })
+  }
+  return ports
+}
+
+export function sampleCable(p: Project, c: Cable): Cable {
+  if (c.needs || c.ratings) return c
+  const a = resolveEnd(p, c.from),
+    b = resolveEnd(p, c.to)
+  if (!a.device || !b.device || !a.port?.ratings || !b.port?.ratings) return c
+  const ends = [a.port.connector, b.port.connector]
+  const kinds = [a.device.kind, b.device.kind]
+  const pair = (x: string, y = x) => (ends[0] === x && ends[1] === y) || (ends[0] === y && ends[1] === x)
+  const apply = (needs: Ratings, ratings: Ratings) => ({
+    ...c,
+    needs: sample(needs),
+    ratings: sample(ratings),
+  })
+  if (pair('HDMI') || pair('DisplayPort')) {
+    return apply(display, { ...display, dataGbps: pair('HDMI') ? 18 : 21.6, powerW: 0 })
+  }
+  if (pair('USB-A', 'USB-C') || pair('USB-C')) {
+    const input = kinds.find(peripheral)
+    if (input)
+      return apply(
+        { dataGbps: 0.012, powerW: input === 'keyboard' ? 1 : 0.5 },
+        { dataGbps: 0.48, powerW: 2.5 },
+      )
+    const usbC = pair('USB-C')
+    const capacity = usbC ? { dataGbps: 10, powerW: 60 } : { dataGbps: 5, powerW: 4.5 }
+    if (usbC && kinds.includes('monitor')) return apply(display, { ...capacity, ...display })
+    const laptopDock = usbC && kinds.includes('dock') && kinds.includes('laptop')
+    if (laptopDock) return apply({ ...display, dataGbps: 5, powerW: 60 }, { ...display, ...capacity })
+    return apply({ dataGbps: 5, powerW: usbC && kinds.includes('hub') ? 15 : 4.5 }, capacity)
+  }
+  if (pair('AC', 'IEC C14')) {
+    const load = (a.port.connector === 'IEC C14' ? a : b).port?.ratings?.powerW
+    if (load != null) return apply({ powerW: load }, { powerW: 500 })
+  }
+  return c
+}
+
+// Run once during template creation. Reopening a saved document must never refill cleared fields.
+export function rateExample(p: Project) {
+  for (const d of p.devices) stockPorts(d.kind, d.size, d.ports)
+  p.cables = p.cables.map((c) => sampleCable(p, c))
+  return p
+}
+
+// The first saved examples predate the sample field. Their labels kept estimates
+// visible to older editors. Only convert labelled values, never infer from numbers.
+export function readSampleLabels(project: Project) {
+  const suffix = ' · Sample'
+  for (const item of [...project.devices.flatMap((d) => d.ports), ...project.cables]) {
+    if (!item.name.endsWith(suffix) || !item.ratings || item.ratings.sample) continue
+    item.name = item.name.slice(0, -suffix.length)
+    item.ratings = sample(item.ratings)
+    if ('needs' in item && item.needs) item.needs = sample(item.needs)
+  }
+  return project
+}
