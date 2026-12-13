@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import api, { type Bindings } from '../worker/api'
+import lookup from '../worker/lookup'
 import type { Project } from '../src/model'
 
 // Execute the production migration and queries in SQLite, adapting only D1's result shape.
@@ -13,6 +14,12 @@ function database(sql: DatabaseSync) {
   sql.exec(
     readFileSync(
       new URL('../migrations/0001_patch.sql', import.meta.url),
+      'utf8',
+    ),
+  )
+  sql.exec(
+    readFileSync(
+      new URL('../migrations/0002_lookup.sql', import.meta.url),
       'utf8',
     ),
   )
@@ -115,7 +122,8 @@ const origin = 'https://planner.example'
 const issuer = 'https://accounts.example/auth'
 const app = new Hono<{ Bindings: Bindings }>()
 app.route('/', api)
-async function setup(t: TestContext) {
+app.route('/', lookup)
+async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
   const env: Bindings = {
@@ -136,6 +144,8 @@ async function setup(t: TestContext) {
     'fetch',
     async (input: string, init: RequestInit) => {
       assert.equal(init.redirect, 'manual')
+      if (input === 'https://api.perplexity.ai/search' && search)
+        return search(init)
       if (input === issuer + '/.well-known/openid-configuration')
         return Response.json({
           issuer,
@@ -218,6 +228,7 @@ async function setup(t: TestContext) {
   }
   return {
     sql,
+    env,
     request,
     start,
     login,
@@ -376,4 +387,97 @@ test('server rejects broken geometry, unknown fields, bad links, dangling endpoi
   assert.deepEqual(await (await request('/api/projects', cookie)).json(), {
     projects: [],
   })
+})
+
+test('search sends just one model, filters manufacturer URLs and meters attempts atomically', async (t) => {
+  const queries: string[] = []
+  const { sql, env, request, login } = await setup(t, (init) => {
+    const { query, max_results, search_domain_filter, ...extra } = JSON.parse(
+      String(init.body),
+    )
+    assert.deepEqual(extra, {})
+    assert.ok(search_domain_filter.includes('dell.com'))
+    assert.equal(max_results, 6)
+    queries.push(query)
+    if (query.startsWith('Failed'))
+      return Response.json({ error: 'test' }, { status: 500 })
+    return Response.json({
+      results: [
+        {
+          url: 'https://www.dell.com/spec#page',
+          title: 'Model',
+          snippet: 'Sample dimensions',
+        },
+        { url: 'https://www.dell.com/spec', title: 'Duplicate' },
+        { url: 'https://dell.com.example/spec', title: 'Wrong domain' },
+        { url: 'http://dell.com/spec', title: 'Wrong protocol' },
+        { url: 'https://user@dell.com/spec', title: 'User info' },
+        { url: 'invalid', title: 'Malformed URL' },
+      ],
+    })
+  })
+  const lookupModel = (cookie: string, model = 'Dell G3223Q') =>
+    request('/api/lookup', cookie, 'POST', { model })
+  const a = await login('a'),
+    b = await login('b')
+  assert.equal((await lookupModel('')).status, 401)
+  assert.equal((await lookupModel(a)).status, 503)
+  env.PERPLEXITY_API_KEY = 'test-fixture'
+  assert.equal((await lookupModel(a, 'too\nmany')).status, 400)
+  assert.equal(
+    (await request('/api/lookup', a, 'POST', { model: 'Hardware', project }))
+      .status,
+    400,
+  )
+  assert.equal(
+    (
+      await request(
+        '/api/lookup',
+        a,
+        'POST',
+        { model: 'Hardware' },
+        'https://another.example',
+      )
+    ).status,
+    403,
+  )
+  const results = [
+    { url: 'https://www.dell.com/spec', title: 'Model', excerpt: 'dimensions' },
+  ]
+  assert.deepEqual(await (await lookupModel(a)).json(), {
+    results,
+    cached: false,
+  })
+  assert.deepEqual(await (await lookupModel(b, 'dell  g3223q')).json(), {
+    results,
+    cached: true,
+  })
+  assert.deepEqual(queries, [
+    'Dell G3223Q technical specifications dimensions ports',
+  ])
+  assert.equal((await lookupModel(a, 'Failed search')).status, 502)
+  for (const n of [1, 2, 3])
+    assert.equal((await lookupModel(a, 'Model ' + n)).status, 200)
+  assert.equal((await lookupModel(a, 'Model 4')).status, 429)
+  assert.equal((await lookupModel(b, 'Model 4')).status, 200)
+  assert.equal(queries.length, 6)
+  // Simulate the last free slot. Only one request may reserve it.
+  for (let i = 0; i < 93; i++)
+    sql
+      .prepare(
+        `INSERT INTO lookup_attempts(id,user_id,day,model_hash,started_at)
+   SELECT ?,id,'2000-01-01','fixture',0 FROM users LIMIT 1`,
+      )
+      .run(String(i))
+  const pair = await Promise.all([
+    lookupModel(b, 'Model 5'),
+    lookupModel(b, 'Model 6'),
+  ])
+  assert.deepEqual(pair.map((r) => r.status).sort(), [200, 429])
+  assert.equal(queries.length, 7)
+  assert.equal(
+    sql.prepare('SELECT COUNT(*) AS n FROM lookup_attempts').get()?.n,
+    100,
+  )
+  assert.equal((await lookupModel(b)).status, 200)
 })
