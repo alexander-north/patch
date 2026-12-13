@@ -1,3 +1,4 @@
+import {attachment} from './anchors'
 import Catalogue from './Catalogue'
 import {useState} from 'react'
 import {Plus,MoveRight} from 'lucide-react'
@@ -11,7 +12,9 @@ export function Add({p,add,close,signedIn}:{p:Project;add:(devices:Device[])=>vo
  const n=p.devices.filter(d=>d.kind===kind).length
  const arm=p.devices.find(x=>x.kind==='arm'&&!p.devices.some(d=>d.parent===x.id))
  const at:Vec=kind==='tower'?[p.desk.width/2+190+n*280,0,0]:kind==='tray'?[0,-p.desk.thickness-95,-p.desk.depth*.35]:kind==='arm'?[n*300,0,-p.desk.depth/2+85]:kind==='monitor'&&arm?[0,160,230]:[n*130,0,0]
- add([stock(kind,id,at,kinds[kind]+(n?' '+(n+1):''),kind==='monitor'?arm?.id:undefined)])
+ const d=stock(kind,id,at,kinds[kind]+(n?' '+(n+1):''),kind==='monitor'?arm?.id:undefined)
+ if(arm&&kind==='monitor')d.at=attachment(p,d,arm.id)
+ add([d])
  }
  return <Modal title="Add equipment" close={close}><p>Place a generic shape, then edit its measurements and ports in the inspector.</p>
  <div className="tiles">{(Object.keys(kinds) as Kind[]).map(k=><button className="outline" key={k} onClick={()=>insert(k)}><Glyph kind={k} size={20}/>{kinds[k]}</button>)}</div><Catalogue p={p} signedIn={signedIn} add={add}/></Modal>

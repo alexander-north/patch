@@ -18,5 +18,14 @@
  .print-index{break-inside:avoid}
  .print-views svg{display:block;max-height:145mm}
  .print-views:not(.one) svg{max-height:72mm}
+ .print-views.two{grid-template-columns:1fr;gap:1.5mm}
+ .print-views.two svg{height:78mm;max-height:78mm}
+ .print-views figcaption{margin:0 0 1mm}
  .preview p{color:#222}
+ .preview :is(.ps-heading,.sg-heading)>div{flex:1;min-width:0}
+ .preview :is(.ps-heading,.sg-heading) h2{white-space:nowrap}
+ .preview .ps-top .ps-id{flex:none}
+ .preview :is(.ps-table,.sg-sheet table){font-size:9pt}
+ .preview .ps-meta{padding-block:2mm}
+ .print-index{padding-top:2mm;gap:1mm}
 }

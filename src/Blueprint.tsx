@@ -37,7 +37,7 @@ export default function Blueprint({p,revision,selected,select,initial}:{p:Projec
  {chosen.includes('workspace')&&<div className="ps-packet"><section className="ps-sheet">
  <div className="ps-heading"><div><div className="ps-code">Patch / {p.name}</div><h2>Workspace</h2></div><span className="ps-code">{revision?'Rev '+revision:'Draft'}</span></div>
  <div className="ps-meta"><span>Desk {desk.width} × {desk.depth} × {desk.thickness} mm</span><span>Travel {desk.min}–{desk.max} mm</span><span>Pose {mm(desk.height)} / {desk.angle}°</span></div>
- <div className={'print-views '+(angles.length===1?'one':'')}>{angles.map(v=><figure key={v}><WorkspaceSheet project={sample} view={v} selected={cable?.id}/><figcaption>{name(v)}</figcaption></figure>)}</div>
+ <div className={'print-views '+(angles.length===1?'one':angles.length===2?'two':'')}>{angles.map(v=><figure key={v}><WorkspaceSheet project={sample} view={v} selected={cable?.id}/><figcaption>{name(v)}</figcaption></figure>)}</div>
  {m&&<p>{cable.id} · {cable.name} · Longest sampled route {mm(m.worst)} at {mm(m.height)} and {m.angle}°. Heavy line marks the selected cable. Dimensions in mm.</p>}
  <div className="print-index">{p.devices.map(d=><div key={d.id}><b>{d.id}</b> {d.name}</div>)}</div></section></div>}
  {chosen.includes('wiring')&&<WiringSheet project={p} revision={revision}/>}

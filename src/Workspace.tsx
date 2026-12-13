@@ -6,6 +6,7 @@ import { measure, route, world } from './geometry'
 import { initialCamera, path, projection, surfaces } from './drawing'
 import type { CameraState, Point } from './drawing'
 import { stock } from './stock'
+import {closestSegment,insertClip} from './anchors'
 import { moved } from './placement'
 import './workspace.css'
 
@@ -212,8 +213,8 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
                     ) : (
                       <circle r={active ? 4 : 3} fill={paper} strokeWidth={active ? 2 : 1.3} />
                     )}
-                    {print && xray && active && !end && (
-                      <text y="-7" fontSize="11" fill={graphite} stroke="none" textAnchor="middle">
+                    {xray && active && !end && (
+                      <text style={{paintOrder:'stroke',stroke:paper,strokeWidth:3,pointerEvents:'none'}} y="-8" fontSize="11" fill={graphite} stroke="none" textAnchor="middle">
                         {i}
                       </text>
                     )}
@@ -274,7 +275,7 @@ function Leaders({
   }
   const valid = labels.filter((l) => l.point.every(Number.isFinite))
   return (
-    <g fontFamily="IBM Plex Mono, monospace" fontSize="14" fill={graphite}>
+    <g fontFamily="IBM Plex Mono, monospace" fontSize="18" fontWeight="500" fill={graphite}>
       {[true, false].map((left) => {
         const side = valid
           .filter((l) => l.point[0] < width / 2 === left)
@@ -283,7 +284,7 @@ function Leaders({
         let last = 16 - step
         return side.map(({ id, point: [x, y] }, i) => {
           const labelY = Math.max(last + step, Math.min(height - 16 - (side.length - 1 - i) * step, y))
-          const labelX = left ? 48 : width - 48
+          const labelX = left ? 58 : width - 58
           last = labelY
           const line = path([
             [labelX, labelY],
@@ -308,8 +309,8 @@ function Leaders({
 
 export function WorkspaceSheet({ project, view, xray = false, selected = '' }: SheetProps) {
   const w = 700,
-    h = 540
-  const camera = projection(project, view, w - 140, h, { zoom: 1, pan: [70, 0] })
+    h = 492
+  const camera = projection(project, view, w - 156, h, { zoom: 1, pan: [78, 0] })
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -379,7 +380,9 @@ function Pane({
     observer.observe(wrap.current!)
     return () => observer.disconnect()
   }, [])
-  const camera = useMemo(() => projection(fit, view, width, height, state), [fit, view, width, height, state])
+  // The camera includes the full travel envelope, so animation alone does not need a refit.
+  const {width:span,depth,thickness,min,max}=fit.desk
+  const camera = useMemo(() => projection(fit, view, width, height, state), [fit.devices,fit.cables,span,depth,thickness,min,max,view,width,height,state])
   function zoom(factor: number, focus?: Point) {
     setState((old) => {
       const zoom = Math.max(0.4, Math.min(6, old.zoom * factor))
@@ -440,6 +443,17 @@ function Pane({
         height={height}
         aria-label={view + ' physical workspace'}
         onPointerDown={down}
+        onDoubleClick={e=>{
+          const target=e.target as Element
+          if(target.closest('[data-clip]'))return
+          const id=target.closest('.pw-cable')?.getAttribute('data-id')
+          const cable=project.cables.find(c=>c.id===id)
+          if(!cable)return
+          const rect=e.currentTarget.getBoundingClientRect()
+          const {segment,t}=closestSegment(route(project,cable).map(camera.point),[e.clientX-rect.left,e.clientY-rect.top])
+          const next=insertClip(project,cable,segment,t)
+          if(next!==cable)onChange({...project,cables:project.cables.map(c=>c===cable?next:c)})
+        }}
         onPointerMove={move}
         onPointerUp={finish}
         onLostPointerCapture={finish}

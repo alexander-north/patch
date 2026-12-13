@@ -1,7 +1,7 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import type { Solid } from './stock'
-import { route, world } from './geometry'
+import { ANGLE_STEP, route, world } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
@@ -29,20 +29,27 @@ export function projection(project: Project, view: View, w: number, h: number, s
       include([x, max, z])
     }
   // Include full travel in the fitted drawing. The floor must not drift during motion.
-  const raised = { ...project, desk: { ...project.desk, height: max, angle: 0 } }
-  const lowered = { ...raised, desk: { ...raised.desk, height: project.desk.min } }
-  for (const cable of project.cables) {
-    for (const pose of [lowered, raised]) for (const point of route(pose, cable)) include(point)
+  const rotating = new Set(project.devices.filter(d=>d.kind==='arm').map(d=>d.id))
+  for(let size=-1;size!==rotating.size;){
+    size=rotating.size
+    for(const d of project.devices) if(rotating.has(d.parent))rotating.add(d.id)
   }
-  for (const device of project.devices) {
-    const origin = world(raised, device.id, [0, 0, 0])
-    if (!origin.every(Number.isFinite)) continue
-    const [dx, dy, dz] = device.size
-    for (const sx of [-0.5, 0.5])
-      for (const sz of [-0.5, 0.5])
-        for (const sy of [0, 1]) {
-          include([origin[0] + sx * dx, origin[1] + sy * dy, origin[2] + sz * dz])
+  for(let angle=rotating.size?-60:0; angle<=(rotating.size?60:0); angle+=ANGLE_STEP){
+    const raised = { ...project, desk: { ...project.desk, height: max, angle } }
+    const lowered = { ...raised, desk: { ...raised.desk, height: project.desk.min } }
+    for (const cable of project.cables) {
+      if(angle && !rotating.has(cable.from.device)&&!rotating.has(cable.to.device)&&!cable.anchors.some(a=>rotating.has(a.parent)))continue
+      for (const pose of [lowered, raised]) for (const point of route(pose, cable)) include(point)
+    }
+    for (const device of project.devices) {
+      if(angle && !rotating.has(device.id))continue
+      const [dx, dy, dz] = device.size
+      for (const sx of [-0.5, 0.5])
+        for (const sz of [-0.5, 0.5]){
+          include(world(lowered,device.id,[sx*dx,0,sz*dz]))
+          include(world(raised,device.id,[sx*dx,dy,sz*dz]))
         }
+    }
   }
   const centre = bounds.getCenter(new Vector3())
   const extents = bounds.getSize(new Vector3())

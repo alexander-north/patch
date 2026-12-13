@@ -82,3 +82,16 @@ test('oblique rendering keeps the complete desk surface below the dock and speak
       for (const poly of layer.polygons) assert.doesNotMatch(poly.shape, /NaN|Infinity/)
   }
 })
+test('fit includes the rotated corners of a wide screen throughout the sweep',()=>{
+ const p=example()
+ const screen=p.devices.find(x=>x.kind==='monitor')!
+ screen.size[0]=1000
+ const camera=projection(p,'Side',320,650)
+ for(let angle=-60;angle<=60;angle++){
+ p.desk.angle=angle
+ for(const x of [-500,500])for(const z of [-25,25]){
+ const [cx]=camera.point(world(p,screen.id,[x,0,z]))
+ assert.ok(cx>=0&&cx<=320)
+ }
+ }
+})

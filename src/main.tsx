@@ -1,7 +1,8 @@
+import {flushSync} from 'react-dom'
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState,useRef} from 'react'
-import Schematic from './Schematic'
 import Blueprint from './Blueprint'
+import Schematic from './Schematic'
 import {Workflow,BookOpen,ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-500.css'
@@ -17,18 +18,21 @@ import Workspace from './Workspace'
 type Saved={id:string;revision:number;project:Project}
 type FileRow={id:string;revision:number;name:string;updatedAt:string}
 const auth=new URLSearchParams(location.search).get('auth')
+let restoredDraft=false
 function boot(){
  if(auth){
  history.replaceState({},'',location.pathname)
  const s=sessionStorage.getItem('patch-return')
  sessionStorage.removeItem('patch-return')
- if(s)try{return JSON.parse(s) as Project}catch{}
+ if(s)try{const doc=JSON.parse(s) as Project;restoredDraft=true;return doc}catch{}
  }
  return example()
 }
+class ExpiredSession extends Error{}
 async function request(path:string,method='GET',body?:unknown){
  const res=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
  const data=await res.json() as Saved & {error?:string;user?:{id:string};projects:FileRow[]}
+ if(res.status===401)throw new ExpiredSession()
  if(!res.ok)throw Error(data.error||'Could not complete the request.')
  return data
 }
@@ -42,14 +46,23 @@ function App(){
  const [selected,select]=useState('C01'),[dialog,open]=useState('')
  const [left,showLeft]=useState(innerWidth>1110),[right,showRight]=useState(innerWidth>780)
  const [mode,page]=useState('Workspace')
+ const [printing,printMode]=useState(false)
+ useEffect(()=>{
+  const start=()=>flushSync(()=>printMode(true))
+  const end=()=>printMode(false)
+  window.addEventListener('beforeprint',start)
+  window.addEventListener('afterprint',end)
+  return ()=>{window.removeEventListener('beforeprint',start);window.removeEventListener('afterprint',end)}
+ },[])
  const [xray,see]=useState(false)
  const [layout,split]=useState<Layout>(innerWidth>1000 && innerWidth/innerHeight>1.15?'columns':'single')
  const [focus,expand]=useState<number|null>(null),[views,look]=useState<View[]>(['Perspective','Side','Front','Back'])
  const [start,connectFrom]=useState<End>(),[end,connectTo]=useState<End>()
  const [target,go]=useState<number|null>(null)
+ const shortcut=useRef({save:()=>{},print:()=>{}})
  const past=useRef<Project[]>([]),future=useRef<Project[]>([]),origin=useRef(p)
- const [fresh,setFresh]=useState(!auth)
- const [returning,returned]=useState(!!auth)
+ const [fresh,setFresh]=useState(!restoredDraft)
+ const [returning,returned]=useState(restoredDraft)
  const dirty=saved?saved.project!==p:!!past.current.length||returning
  const leaving=useRef(false)
  function edit(q:Project,transient=false){
@@ -90,11 +103,11 @@ function App(){
  },[target])
  async function run(task:()=>Promise<void>){
  if(busy)return
- wait(true);try{await task()}catch(e){tell((e as Error).message);open('')}finally{wait(false)}
+ wait(true);try{await task()}catch(e){if(e instanceof ExpiredSession){sign(false);list([]);open('reauth')}else{tell((e as Error).message);open('')}}finally{wait(false)}
  }
  function login(){
  if(location.hostname.endsWith('.workers.dev')){tell('Open patch.northstarsoftware.com to sign in.');return}
- sessionStorage.setItem('patch-return',JSON.stringify(p))
+ if(saved||dirty||!fresh)sessionStorage.setItem('patch-return',JSON.stringify(p));else sessionStorage.removeItem('patch-return')
  leaving.current=true;location.assign('/auth/login')
  }
  function save(copy=false){
@@ -109,11 +122,21 @@ function App(){
  if(user)run(async()=>{list((await request('/api/projects')).projects);open('files')})
  else open('files')
  }
+ shortcut.current={save:()=>save(),print:()=>{stop();page('Blueprint')}}
  useEffect(()=>{
  const onKey=(e:KeyboardEvent)=>{
- if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||dialog)return
- if(e.metaKey||e.ctrlKey){if(e.key==='p'&&mode!=='Blueprint'){e.preventDefault();page('Blueprint')}
- if(e.key==='s'){e.preventDefault();save()}if(e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}}
+ if(dialog)return
+ const writing=e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement
+ const key=e.key.toLowerCase()
+ if(e.metaKey||e.ctrlKey){
+ if(key==='s'||(key==='p'&&mode!=='Blueprint')){
+ e.preventDefault()
+ if(e.target instanceof HTMLElement && writing)e.target.blur()
+ window.setTimeout(()=>key==='s'?shortcut.current.save():shortcut.current.print(),0)
+ return
+ }
+ if(!writing&&key==='z'){e.preventDefault();undo(e.shiftKey)}
+ }
  if(e.key==='Escape'){if(target!==null)stop();else if(focus!==null)expand(null);else if(innerWidth<=980){showLeft(false);if(innerWidth<=780)showRight(false)}}
  }
  window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)
@@ -143,7 +166,7 @@ function App(){
  </>}{mode==='Schematic'&&<button onClick={()=>connect()}><Route/>Connect ports</button>}
  <span className="sep"/><button disabled={mode==='Blueprint'} className={'icon '+(right?'active':'')} title="Inspector" onClick={()=>{showRight(!right);if(innerWidth<980)showLeft(false)}}><PanelRight/></button></div>
  <div className="body">
- {mode==='Blueprint'?<Blueprint p={p} selected={selected} select={select} revision={dirty?undefined:saved?.revision} initial={focus!==null?[views[focus]]:views.slice(0,layout==='grid'?4:layout==='single'?1:2)}/>:<>
+ {mode==='Blueprint'||printing?<Blueprint p={p} selected={selected} select={select} revision={dirty?undefined:saved?.revision} initial={focus!==null?[views[focus]]:views.slice(0,layout==='grid'?4:layout==='single'?1:2)}/>:<>
  {left&&<aside className="library panel"><div className="paneltitle">Equipment<button title="Add equipment" onClick={()=>open('add')}><Plus/></button></div>
  <div className="panelbody"><button onClick={()=>pick('desk')} className={'entry '+(selected==='desk'?'chosen':'')}><Glyph kind="desk"/>Standing desk</button>
  {p.devices.map(d=><button key={d.id} className={'entry '+(selected===d.id?'chosen':'')} onClick={()=>pick(d.id)}><Glyph kind={d.kind}/><span>{d.name}</span><i>{d.id}</i></button>)}
@@ -170,9 +193,9 @@ function App(){
  {dialog==='files'&&<Modal title="Projects" close={close}><Field label="Project name" value={p.name} commit={name=>edit({...p,name})}/>
  <div className="row"><button className="outline" onClick={()=>load(empty())}><Plus/>New desk</button><button className="outline" onClick={()=>load(example())}>Load example</button>{user&&<button className="outline" onClick={()=>save(true)}>Save a copy</button>}</div>
  <h3>Saved projects</h3>{user?files.length?files.map(f=><button className="entry" key={f.id} onClick={()=>run(async()=>{const item=await request('/api/projects/'+f.id);load(item.project,item)})}><FolderOpen/><span>{f.name}</span><i>REV {f.revision}</i></button>):<p>No saved projects yet.</p>:<button className="dark" onClick={()=>open('signin')}>Sign in to open saved desks</button>}</Modal>}
- {dialog==='signin'&&<Modal title="Save your desk" close={close}><p>Sign in through North Star Accounts to save and reopen private projects. Your current setup will follow you through sign-in.</p>
+ {(dialog==='signin'||dialog==='reauth')&&<Modal title={dialog==='reauth'?'Session expired':'Save your desk'} close={close}>{dialog==='reauth'&&<p>Your edits are still here. After signing back in, save this draft as a new copy to avoid overwriting changes.</p>}<p>Sign in through North Star Accounts to save and reopen private projects. Your current setup will follow you through sign-in.</p>
  {location.hostname.endsWith('.workers.dev')?<a href="https://patch.northstarsoftware.com/">Open the sign-in site with a fresh sample</a>:<button className="primary wide" onClick={login}>Continue to North Star Accounts</button>}</Modal>}
- {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);returned(false);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
+ {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);returned(false);setFresh(true);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
  {note&&<button className="toast" onClick={()=>tell('')}>{note}<X/></button>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

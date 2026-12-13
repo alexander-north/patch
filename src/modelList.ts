@@ -1,3 +1,4 @@
+import {attachment} from './anchors'
 import { nextId, stock } from './example'
 import type { Device, Kind, Project, Vec } from './model'
 
@@ -150,6 +151,14 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
       device.at = place(p, device, all)
       batch.push(device)
     }
+  }
+  // Pair only newly added displays with unoccupied arms, regardless of list order.
+  const mounted={...p,devices:[...p.devices,...batch]}
+  const free=mounted.devices.filter(d=>d.kind==='arm'&&!mounted.devices.some(other=>other.parent===d.id))
+  for(const device of batch){
+    if(device.kind!=='monitor'||!free.length)continue
+    device.parent=free.shift()!.id
+    device.at=attachment(mounted,device,device.parent)
   }
   return batch
 }

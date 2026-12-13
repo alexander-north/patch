@@ -8,7 +8,7 @@ export function Glyph({kind,size=16}:{kind:Kind|'desk'|'cable';size?:number}){
 export type Editor={p:Project;edit:(p:Project,transient?:boolean)=>void;select:(id:string)=>void;selected:string}
 export function num(n:number){return Number.isFinite(n)?Math.round(n).toLocaleString('en-US'):'—'}
 export function metres(n:number){return Number.isFinite(n)?(n/1000).toFixed(2)+' m':'Unknown'}
-export function mm(n:number){return num(n)+' mm'}
+export function mm(n:number){return n>0&&n<.5?'<1 mm':num(n)+' mm'}
 export const statuses={fits:'Fits',tight:'Tight',short:'Short',unknown:'Unknown'}
 export function endpoint(p:Project,e:End){const d=p.devices.find(x=>x.id===e.device);return (d?.name??e.device)+' · '+(d?.ports.find(port=>port.id===e.port)?.name??e.port)}
 export function Field({label,value,commit,min=-100000,max=100000,unit='',step=1,allowBlank=false}:{label:string;value:string|number;commit:(s:string)=>void;min?:number;max?:number;unit?:string;step?:number;allowBlank?:boolean}){

@@ -1,5 +1,8 @@
 import {ArrowUp,ArrowDown,Plus,X,Trash2,TriangleAlert,Check,MoveRight,Unplug} from 'lucide-react'
 import type {Anchor,Cable,Device,Port,Project,Vec} from './model'
+import {useState} from 'react'
+import {attachment,reparent} from './anchors'
+import ClipDialog from './ClipDialog'
 import {analyze} from './analysis'
 import {measure,world} from './geometry'
 import {Field,Glyph,Parent,Vector,deviceName,endpoint,metres,mm,statuses,type Editor} from './ui'
@@ -25,6 +28,7 @@ export function Inspector({p,edit,selected,select,connect}:Editor&{connect:(devi
 }
 type Change=Pick<Editor,'p'|'edit'|'select'>
 function CablePanel({p,c,edit,select}:Change&{c:Cable}){
+ const [adding,add]=useState(false)
  const m=measure(p,c)
  const update=(data:Partial<Cable>)=>edit({...p,cables:p.cables.map(x=>x===c?{...c,...data}:x)})
  function anchor(a:Anchor,data:Partial<Anchor>){update({anchors:c.anchors.map(x=>x===a?{...a,...data}:x)})}
@@ -46,10 +50,12 @@ function CablePanel({p,c,edit,select}:Change&{c:Cable}){
  {m.margin!==null&&<div className="row"><span>{m.margin<0?'Gap to target':'Spare length'}</span><b>{mm(Math.abs(m.margin))}</b></div>}
  <button className="outline wide" onClick={()=>edit({...p,desk:{...p.desk,height:m.height,angle:m.angle}})}>Show worst pose</button>
  </section>
- <section><div className="row"><h3>Route · {c.anchors.length} anchors</h3><button title="Add clip" onClick={()=>update({anchors:[...c.anchors,{id:nextId(c.anchors,'clip'),name:'New clip',at:[0,-p.desk.thickness,0],parent:'desk'}]})}><Plus/>Clip</button></div>
+ <section><div className="row"><h3>Route · {c.anchors.length} anchors</h3><button title="Add clip" disabled={c.anchors.length>=128} onClick={()=>add(true)}><Plus/>Clip</button></div>
+ {adding&&<ClipDialog p={p} c={c} close={()=>add(false)} save={next=>{update(next);add(false)}}/>}
+ <p>Double-click a cable segment to add a clip. Drag its circle to adjust the route.</p>
  {c.anchors.map((a,i)=><details key={a.id}><summary><span className="mono">{i+1}</span> {a.name}</summary>
  <Field label="Name" value={a.name} commit={name=>anchor(a,{name})}/>
- <Parent p={p} parent={a.parent} change={parent=>anchor(a,{parent,at:[0,0,0]})}/>
+ <Parent p={p} parent={a.parent} change={parent=>anchor(a,reparent(p,a,parent))}/>
  <Vector value={a.at} commit={at=>anchor(a,{at})}/>
  <div className="row"><span>Offset · mm</span><button disabled={!i} title="Move earlier" onClick={()=>swap(i,i-1)}><ArrowUp/></button><button disabled={i===c.anchors.length-1} title="Move later" onClick={()=>swap(i,i+1)}><ArrowDown/></button><button title="Remove clip" onClick={()=>update({anchors:c.anchors.filter(x=>x!==a)})}><X/></button></div></details>)}
  <p>Sampled estimate. Segments run straight between anchors. Clearance and bend radius are unchecked.</p></section>
@@ -60,7 +66,7 @@ function DevicePanel({p,edit,d,select,connect}:Change&{d:Device;connect:(id:stri
  const port=(s:Port,data:Partial<Port>)=>update({ports:d.ports.map(x=>x===s?{...s,...data}:x)})
  const bound=p.devices.some(x=>x.parent===d.id)||p.cables.some(x=>x.from.device===d.id||x.to.device===d.id||x.anchors.some(a=>a.parent===d.id))
  return <><section><Field label="Name" value={d.name} commit={name=>update({name})}/>
- <Parent p={p} parent={d.parent} exclude={d} change={parent=>update({parent,at:[0,0,0]})}/>
+ <Parent p={p} parent={d.parent} exclude={d} change={parent=>update({parent,at:attachment(p,d,parent)})}/>
  <h3>Local position · mm</h3><Vector value={d.at} commit={at=>update({at})}/>
  {d.kind==='arm'&&<Field label="Arm rotation" unit="°" min={-60} max={60} value={p.desk.angle} commit={s=>edit({...p,desk:{...p.desk,angle:+s}})}/>}
  <h3>Dimensions · mm</h3><Vector min={1} value={d.size} labels={axes} commit={size=>update({size,ports:d.ports.map(s=>({...s,at:s.at.map((n,i)=>n*size[i]/d.size[i]) as Vec}))})}/>

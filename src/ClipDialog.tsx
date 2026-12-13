@@ -1,0 +1,24 @@
+import {useState} from 'react'
+import type {Cable,Project} from './model'
+import {insertClip,mounts} from './anchors'
+import {measure} from './geometry'
+import {Modal,mm,deviceName,endpoint} from './ui'
+
+export default function ClipDialog({p,c,close,save}:{p:Project;c:Cable;close:()=>void;save:(c:Cable,index:number)=>void}){
+ const [index,choose]=useState(c.anchors.length)
+ const [snap,set]=useState(-1)
+ const points=[endpoint(p,c.from),...c.anchors.map(a=>a.name),endpoint(p,c.to)]
+ const options=mounts(p)
+ const next=insertClip(p,c,index)
+ const clip=next.anchors[index]
+ if(!clip||c===next)return <Modal title="Add clip" close={close}><p>This route already has the maximum number of clips.</p></Modal>
+ if(snap>=0)next.anchors[index]={...clip,...options[snap]}
+ const proposed=measure(p,next),change=proposed.worst-measure(p,c).worst
+ return <Modal title={'Add a clip to '+c.id} close={close}>
+ <label className="field">Insert between<select value={index} onChange={e=>choose(+e.target.value)}>{points.slice(1).map((end,i)=><option key={i} value={i}>{points[i]} → {end}</option>)}</select></label>
+ <label className="field">Position<select value={snap} onChange={e=>set(+e.target.value)}><option value={-1}>Midpoint of this segment</option>{options.map((o,i)=><option key={i} value={i}>{o.name} · {deviceName(p,o.parent)} ({o.parent})</option>)}</select></label>
+ <p>Attached to {deviceName(p,next.anchors[index].parent)}. Drag the circle after placing it, or edit its offsets in the inspector.</p>
+ <div className="row"><span>Longest checked route</span><b>{mm(proposed.worst)} ({change>=0?'+':''}{mm(change)})</b></div>
+ {proposed.margin!==null&&<div className={'row '+proposed.status}><span>{proposed.margin<0?'Gap including slack':'Spare with slack'}</span><b>{mm(Math.abs(proposed.margin))}</b></div>}
+ <button className="primary wide" onClick={()=>save(next,index)}>Place clip</button></Modal>
+}
