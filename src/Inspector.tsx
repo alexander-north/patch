@@ -40,6 +40,7 @@ function CablePanel({p,c,edit,select}:Change&{c:Cable}){
  </div>
  <h3>Longest checked route</h3>
  <div className="row"><strong>{metres(m.worst)}</strong><span className={'badge '+m.status}>{statuses[m.status]}</span></div>
+ {m.status==='short'&&c.length!==null&&<div className="row short"><span>Physical shortfall</span><b>{mm(m.worst-c.length)}</b></div>}
  <p>At {mm(m.height)} desk height and {m.angle}° arm rotation.</p>
  <div className="row"><span>With slack</span><b>{mm(m.worst+c.slack)}</b></div>
  {m.margin!==null&&<div className="row"><span>{m.margin<0?'Gap to target':'Spare length'}</span><b>{mm(Math.abs(m.margin))}</b></div>}

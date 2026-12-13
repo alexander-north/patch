@@ -38,7 +38,7 @@ const icons={monitor:Monitor,keyboard:Keyboard,mouse:Mouse,laptop:Laptop,hub:Net
   tower:PcCase,speaker:Speaker,strip:PlugZap,tray:CableIcon,arm:Monitor}
 const limit=(s:string,len:number)=>s.length>len ? s.slice(0,len-1)+'…' : s
 const position=(d:Device,i:number)=>onLeft(d,d.ports[i]) ? Position.Left : Position.Right
-const fitOptions={padding:.12,maxZoom:1.2}
+const fitOptions={padding:{top:'24px',bottom:'54px',x:'28px'},maxZoom:1.2} as const
 
 function SymbolDrawing({symbol,occupied,related,selected}:SymbolData & {selected?:boolean}) {
   const {device:d,height}=symbol

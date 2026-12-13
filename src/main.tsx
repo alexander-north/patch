@@ -40,14 +40,15 @@ function App(){
  const [files,list]=useState<FileRow[]>([])
  const [note,tell]=useState(auth==='ok'?'Signed in. Save to keep this setup.':auth?'Sign-in did not complete. Your previous session is unchanged.':'')
  const [selected,select]=useState('C01'),[dialog,open]=useState('')
- const [left,showLeft]=useState(innerWidth>1070),[right,showRight]=useState(innerWidth>780)
+ const [left,showLeft]=useState(innerWidth>1110),[right,showRight]=useState(innerWidth>780)
  const [mode,page]=useState('Workspace')
  const [xray,see]=useState(false)
- const [layout,split]=useState<Layout>(innerWidth>960?'columns':'single')
+ const [layout,split]=useState<Layout>(innerWidth>1000 && innerWidth/innerHeight>1.15?'columns':'single')
  const [focus,expand]=useState<number|null>(null),[views,look]=useState<View[]>(['Perspective','Side','Front','Back'])
  const [start,connectFrom]=useState<End>(),[end,connectTo]=useState<End>()
  const [target,go]=useState<number|null>(null)
  const past=useRef<Project[]>([]),future=useRef<Project[]>([]),origin=useRef(p)
+ const [fresh,setFresh]=useState(!auth)
  const [returning,returned]=useState(!!auth)
  const dirty=saved?saved.project!==p:!!past.current.length||returning
  const leaving=useRef(false)
@@ -63,11 +64,11 @@ function App(){
  const last=src.current.pop()
  if(last){go(null);dst.current.push(origin.current);origin.current=last;set(last)}
  }
- function pick(id:string){select(id);if(innerWidth<=780){showLeft(false);showRight(true)}}
+ function pick(id:string){select(id);if(innerWidth<=980)showLeft(false);if(innerWidth<=780){showLeft(false);showRight(true)}}
  function connect(device?:string,port?:string,to?:End){connectFrom(device&&port?{device,port}:undefined);connectTo(to);open('connect')}
  function load(project:Project,meta?:Saved){
  if(dirty&&!confirm('Replace this setup? Unsaved edits will be lost.'))return
- go(null);page('Workspace');returned(false);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
+ go(null);page('Workspace');setFresh(project.name==='Studio desk');returned(false);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
  }
  useEffect(()=>{
  request('/api/me').then(d=>sign(!!d.user)).catch(()=>tell('Account service unavailable. You can still edit.'))
@@ -113,13 +114,13 @@ function App(){
  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||dialog)return
  if(e.metaKey||e.ctrlKey){if(e.key==='p'&&mode!=='Blueprint'){e.preventDefault();page('Blueprint')}
  if(e.key==='s'){e.preventDefault();save()}if(e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}}
- if(e.key==='Escape'&&target!==null)stop()
+ if(e.key==='Escape'){if(target!==null)stop();else if(focus!==null)expand(null);else if(innerWidth<=980){showLeft(false);if(innerWidth<=780)showRight(false)}}
  }
  window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)
  })
  const desk=p.desk
  const cables=p.cables.map(c=>({...c,m:measure(p,c)}))
- const issue=cables.find(c=>c.m.currentStatus==='short')??cables.find(c=>c.m.status==='short')
+ const issue=cables.find(c=>c.m.currentStatus==='short')??cables.find(c=>c.m.status==='short')??cables.find(c=>c.m.status==='tight')??cables.find(c=>c.m.status==='unknown')
  const hasArm=p.devices.some(d=>d.kind==='arm')
  const close=()=>open('')
  const props={p,edit,selected,select:pick}
@@ -128,7 +129,7 @@ function App(){
  <header className="header">
  <div className="brand"><svg width="29" height="29" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#c84c23"/><path d="M8 24V12a5 5 0 0 1 5-5h6a6 6 0 0 1 0 12h-5v6" fill="none" stroke="white" strokeWidth="2.6"/><circle cx="14" cy="13" r="2" fill="white"/></svg>Patch</div>
  <button className="filename" onClick={projects}><span>{p.name}</span><ChevronDown/></button>
- <span className="muted rev">{dirty?'Unsaved changes':saved?'Revision '+saved.revision:'Example'}</span>
+ <span className="muted rev">{dirty?'Unsaved changes':saved?'Revision '+saved.revision:fresh?'Example':'New project'}</span>
  <div className="grow"/>
  <button className="icon" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={()=>undo()}><Undo2/></button><button className="icon" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={()=>undo(true)}><Redo2/></button>
  <span className="sep"/><button className="outline" disabled={busy} onClick={()=>save()}><Save/>Save</button>
@@ -155,15 +156,15 @@ function App(){
  </div>
  <div className="motion">
  <div className="motionrow"><div className="read"><span>Desk height</span><b>{mm(desk.height)}</b></div>
- <input type="range" aria-label="Desk height" min={desk.min} max={desk.max} value={desk.height} onChange={e=>slide('height',+e.target.value)} onPointerUp={stop} onKeyUp={stop}/>
+ <input type="range" aria-label="Desk height" min={desk.min} max={desk.max} value={desk.height} onChange={e=>slide('height',+e.target.value)} onLostPointerCapture={stop} onPointerUp={stop} onKeyUp={stop} onBlur={stop}/>
  {target!==null?<button className="primary" onClick={stop}><Pause/>Stop</button>:<><button className="outline" disabled={desk.height<=desk.min} onClick={()=>go(desk.min)}><ArrowDown/>Contract</button><button className="primary" disabled={desk.height>=desk.max} onClick={()=>go(desk.max)}><ArrowUp/>Extend</button></>}
  </div>
  {hasArm&&<div className="motionrow arm"><div className="read"><span>Arm angle</span><b>{desk.angle}°</b></div>
- <input type="range" aria-label="Arm angle" min="-60" max="60" value={desk.angle} onChange={e=>slide('angle',+e.target.value)} onPointerUp={stop} onKeyUp={stop}/><button title="Reset angle" onClick={()=>edit({...p,desk:{...desk,angle:0}})}><RotateCcw/>Reset</button></div>}
+ <input type="range" aria-label="Arm angle" min="-60" max="60" value={desk.angle} onChange={e=>slide('angle',+e.target.value)} onPointerUp={stop} onKeyUp={stop} onBlur={stop}/><button title="Reset angle" onClick={()=>edit({...p,desk:{...desk,angle:0}})}><RotateCcw/>Reset</button></div>}
  </div></>}</main>
  {right&&<Inspector {...props} connect={connect}/>}</>}
  </div>
- <footer className="status">{issue?<button onClick={()=>{pick(issue.id);showRight(true);if(mode==='Blueprint')page('Workspace')}}><TriangleAlert/>{issue.id} · {issue.m.currentStatus==='short'?'Short by '+mm(issue.m.current-issue.length!):'Too short at full travel'}</button>:<span>Patch</span>}<div className="grow"/><span className="hint">{mode==='Blueprint'?'Print at actual size':'Drag to move　·　Scroll to zoom'}</span><span>{p.devices.length+1} items　 {p.cables.length} cables　 mm</span></footer>
+ <footer className="status">{issue?<button onClick={()=>{pick(issue.id);showRight(true);if(mode==='Blueprint')page('Workspace')}}><TriangleAlert/>{issue.id} · {issue.m.currentStatus==='short'?'Short by '+mm(issue.m.current-issue.length!):issue.m.status==='short'?'Too short at full travel':issue.m.status==='tight'?'Low slack at full travel':'Length unknown'}</button>:<span>{cables.length?'All checked routes fit':'No cables connected'}</span>}<div className="grow"/><span className="hint">{mode==='Blueprint'?'Print at actual size':'Drag to move　·　Scroll to zoom'}</span><span>{p.devices.length+1} items　 {p.cables.length} cables　 mm</span></footer>
  {dialog==='add'&&<Add p={p} close={close} signedIn={user} add={devices=>{edit({...p,devices:[...p.devices,...devices]});pick(devices[0].id);close()}}/>}
  {dialog==='connect'&&<Connect p={p} from={start} to={end} close={close} done={c=>{edit({...p,cables:[...p.cables,c]});pick(c.id);close()}}/>}
  {dialog==='files'&&<Modal title="Projects" close={close}><Field label="Project name" value={p.name} commit={name=>edit({...p,name})}/>

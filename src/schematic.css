@@ -10,6 +10,9 @@
 }
 .sg-canvas { min-height:0; position:relative }
 .sg-board .react-flow {
+  color-scheme:light;
+  --xy-background-color:#faf9f5;
+  background-color:#faf9f5;
   --xy-connectionline-stroke:var(--sg-accent);
   --xy-connectionline-stroke-width:2.5;
   --xy-controls-button-background-color:#fffefa;
