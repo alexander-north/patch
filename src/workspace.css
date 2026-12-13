@@ -1,0 +1,115 @@
+.workspace.pw-board {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  overflow: hidden;
+  gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: #c9cac2;
+}
+.pw-board:is(.pw-columns, .pw-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pw-board:is(.pw-rows, .pw-grid) {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.pw-board .pw-pane {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  background-color: #faf9f5;
+  background-image:
+    linear-gradient(#8882750b 1px, transparent 1px), linear-gradient(90deg, #8882750b 1px, transparent 1px),
+    linear-gradient(#88827510 1px, transparent 1px), linear-gradient(90deg, #88827510 1px, transparent 1px);
+  background-size:
+    20px 20px,
+    20px 20px,
+    100px 100px,
+    100px 100px;
+  background-position: center center;
+  overscroll-behavior: contain;
+}
+.pw-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.pw-paper .pw-solid {
+  cursor: move;
+}
+.pw-paper .pw-solid[data-id='desk'] {
+  cursor: pointer;
+}
+.pw-paper .pw-cable {
+  cursor: pointer;
+}
+.pw-paper .pw-clip {
+  cursor: move;
+}
+.pw-paper .pw-clip:hover circle:last-child {
+  fill: #ffd8b6;
+}
+.pw-board .pw-view,
+.pw-board .pw-expand,
+.pw-board .pw-zoom {
+  position: absolute;
+  border: 1px solid #d6d6cd;
+  box-shadow: 0 1px 2px #3a342509;
+  background: #fffefaed;
+  color: #3b3e37;
+  border-radius: 6px;
+  font:
+    500 12px/1.2 'Inter Variable',
+    Inter,
+    system-ui,
+    sans-serif;
+  height: 29px;
+  box-sizing: border-box;
+}
+.pw-board .pw-view {
+  top: 12px;
+  left: 12px;
+  cursor: pointer;
+  padding: 0 5px;
+}
+.pw-board .pw-expand {
+  top: 12px;
+  right: 12px;
+}
+.pw-board .pw-zoom {
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+}
+.pw-board .pw-zoom button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 5px;
+}
+.pw-board .pw-zoom button,
+.pw-board .pw-expand {
+  width: 29px;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.pw-board .pw-zoom button {
+  height: 27px;
+}
+.pw-board .pw-expand:hover,
+.pw-board .pw-zoom button:hover,
+.pw-board .pw-view:hover {
+  background: #f3f2ec;
+  color: #171a14;
+}
