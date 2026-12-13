@@ -62,7 +62,7 @@ export function poseLabel(p: Project, m: Measurement): string {
   if (arms.length === 0) return 'No arm'
   if (arms.length === 1) return format(m.angle)
   const poses = m.angles
-  if (!poses || Object.keys(poses).length === 0) return 'Fixed route'
+  if (!poses || Object.keys(poses).length === 0) return 'No arm effect'
   return arms
     .filter((d) => Object.hasOwn(poses, d.id))
     .map((d) => d.id + ' ' + format(poses[d.id]))

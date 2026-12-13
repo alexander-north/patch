@@ -68,6 +68,25 @@ export function world(p: Project, parent: string, at: Vec): Vec {
   return f ? transform(f, p.desk.height) : [NaN, NaN, NaN]
 }
 
+/** Express the path of a point as a fixed base plus horizontal offsets from
+ * each rotating joint. The innermost offset turns with every ancestor arm. */
+export function travel(p: Project, parent: string, at: Vec) {
+  const f = frame(p, parent, at)
+  if (!f) return
+  let [x, y, z] = at
+  const offsets: [number, number][] = []
+  for (const { device, joint } of f.chain) {
+    if (joint) {
+      offsets.push([x, z])
+      x = z = 0
+    }
+    x += device.at[0]
+    y += device.at[1]
+    z += device.at[2]
+  }
+  return { x, y, z, lifts: f.lifts, offsets }
+}
+
 function points(p: Project, c: Cable, joints = new Map<string, Joint>()): Frame[] {
   function port(end: End) {
     const device = p.devices.find((d) => d.id === end.device)
