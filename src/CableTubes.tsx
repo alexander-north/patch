@@ -105,9 +105,7 @@ export function CableTubes({ project, selected, solids, camera, hidden, xray, pr
             className="pw-cable"
             transform={`translate(${x} ${y}) rotate(${angle})`}
           >
-            <title>
-              {c.id} · {c.name} · Double-click to add a point
-            </title>
+            <title>{c.id + ' · ' + c.name + ' · Double-click to add a point'}</title>
             <path d={'M0 0H' + length} stroke="transparent" strokeWidth={Math.max(10, 2 * radius + 4)} />
             {behind || print ? (
               <path
