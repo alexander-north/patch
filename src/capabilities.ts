@@ -26,9 +26,11 @@ export function setRating(
   const next = { ...ratings }
   const value = text.trim()
   if (!value) delete next[key]
-  else if (key === 'dataGbps' || key === 'powerW') {
+  else if (key === 'dataGbps' || key === 'powerW' || key === 'refreshHz' || key === 'depthBpc') {
     const n = Number(value)
     if (!Number.isFinite(n) || n < 0 || n > 1e6) return ratings
+    if (key === 'depthBpc' && (!Number.isInteger(n) || n < 1 || n > 128)) return ratings
+    if (key === 'refreshHz' && n <= 0) return ratings
     next[key] = n
   } else next[key] = value
   return Object.keys(next).length ? next : undefined
@@ -38,8 +40,14 @@ function format(key: Capability, ratings?: Ratings) {
   if (key === 'mode') {
     const mode = ratings?.mode?.trim()
     const note = ratings?.displayNote?.trim()
-    if (!mode && !note) return undefined
-    return (mode || 'Unknown mode') + (note ? ' · ' + note : '')
+    const extra = [
+      ratings?.refreshHz ? ratings.refreshHz + ' Hz' : undefined,
+      ratings?.depthBpc ? ratings.depthBpc + ' bpc' : undefined,
+      ratings?.compression,
+      note,
+    ].filter(Boolean)
+    if (!mode && !extra.length) return undefined
+    return [mode || 'Unknown mode', ...extra].join(' · ')
   }
   const n = ratings?.[key]
   return n == null ? undefined : n + (key === 'powerW' ? ' W' : ' Gbps')
@@ -131,7 +139,20 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
         else if (note && !normalized(ratings?.displayNote)) missing.push(label)
         else if (note && normalized(ratings?.displayNote) !== note) other.push(label)
       }
-      if (!note) {
+      for (const field of ['refreshHz', 'depthBpc', 'compression'] as const) {
+        const name = { refreshHz: 'refresh rate', depthBpc: 'colour depth', compression: 'compression' }[
+          field
+        ]
+        const requested = c.needs?.[field]
+        if (requested == null) continue
+        for (const { label, ratings } of chain) {
+          const value = ratings?.[field]
+          if (value == null) missing.push(label + ' (' + name + ')')
+          else if (normalized(String(value)) !== normalized(String(requested)))
+            other.push(label + ' (' + name + ')')
+        }
+      }
+      if (!note && (!c.needs?.depthBpc || !c.needs?.compression)) {
         const conditions = new Set(
           chain.map((item) => normalized(item.ratings?.displayNote)).filter(Boolean),
         )
@@ -139,7 +160,10 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
           result.evidence.push('Depth or compression entries differ. Specify both in the request.')
           return result
         }
-        result.evidence.push('Depth and compression unchecked.')
+        if (!c.needs?.depthBpc && !c.needs?.compression)
+          result.evidence.push('Depth and compression unchecked.')
+        else
+          result.evidence.push(c.needs?.depthBpc ? 'Compression unchecked.' : 'Colour depth unchecked.')
       }
     } else {
       const need = c.needs?.[key]

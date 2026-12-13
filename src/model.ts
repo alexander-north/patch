@@ -12,8 +12,18 @@ export type Kind =
   | 'speaker'
   | 'strip'
   | 'tray'
-export type Ratings = { dataGbps?: number; powerW?: number; mode?: string; displayNote?: string }
+export type Ratings = {
+  dataGbps?: number
+  powerW?: number
+  mode?: string
+  refreshHz?: number
+  depthBpc?: number
+  compression?: string
+  displayNote?: string
+}
 export type Port = {
+  // Undefined keeps the stock template. Null explicitly removes that path.
+  forwardsTo?: { port: string; hubStages?: number } | null
   id: string
   name: string
   connector: string

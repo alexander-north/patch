@@ -38,6 +38,7 @@ import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
 import type { End, Layout, Project, View } from './model'
+import { recoverDraft, rememberGuest, prepareLogin } from './drafts'
 import { example, empty } from './example'
 import { Home, Account } from './Home'
 import { Divider, Visibility } from './Panels'
@@ -67,16 +68,15 @@ function selection(p: Project, id: string) {
 const auth = new URLSearchParams(location.search).get('auth')
 let restoredDraft = false
 function boot() {
-  if (auth) {
-    history.replaceState({}, '', location.pathname)
-    const s = sessionStorage.getItem('patch-return')
-    sessionStorage.removeItem('patch-return')
-    if (s)
-      try {
-        const doc = JSON.parse(s) as Project
-        restoredDraft = true
-        return doc
-      } catch {}
+  if (auth) history.replaceState({}, '', location.pathname)
+  try {
+    const doc = recoverDraft(!!auth)
+    if (doc) {
+      restoredDraft = true
+      return doc
+    }
+  } catch {
+    /* Blocked storage must not prevent opening the planner. */
   }
   return example()
 }
@@ -92,7 +92,8 @@ function App() {
   const [userId, identify] = useState<string | null>(null)
   const user = !!userId
   const [ready, authenticated] = useState(import.meta.env.DEV)
-  const [home, browse] = useState(!restoredDraft && location.hash !== '#studio')
+  const [home, browse] = useState(restoredDraft ? !auth && !location.hash : location.hash !== '#studio')
+  const [guest, setGuest] = useState(import.meta.env.DEV)
   const [action, choose] = useState<{
     file?: FileRow
     kind: 'New project' | 'Duplicate' | 'Rename'
@@ -103,7 +104,11 @@ function App() {
   const [files, list] = useState<FileRow[]>([])
   const [versions, historyRows] = useState<FileRow[]>([])
   const [note, tell] = useState(
-    auth && auth !== 'ok' ? 'Sign-in did not complete. Your previous session is unchanged.' : '',
+    auth && auth !== 'ok'
+      ? 'Sign-in did not complete. Your previous session is unchanged.'
+      : restoredDraft && !auth
+        ? 'Recovered the unsaved desk from this tab.'
+        : '',
   )
   const initial = p.workspace ?? defaultLayout()
   const [selected, select] = useState(selection(p, initial.selected)),
@@ -214,6 +219,7 @@ function App() {
     request<{ user: { id: string } | null }>('/api/me')
       .then((d) => {
         identify(d.user?.id ?? null)
+        setGuest(!d.user)
         if (auth === 'ok')
           tell(
             d.user
@@ -231,6 +237,21 @@ function App() {
     const id = setTimeout(() => tell(''), 6500)
     return () => clearTimeout(id)
   }, [note])
+  // Keep guest edits only within this tab. Never put private saved projects
+  // or the draft of an expired account session in guest recovery.
+  const storageWarned = useRef(false)
+  useEffect(() => {
+    if (!ready || leaving.current) return
+    try {
+      if (!guest || user || saved || !dirty) rememberGuest(undefined)
+      else if (origin.current === p) rememberGuest(snapshot())
+    } catch {
+      if (dirty && guest && !storageWarned.current) {
+        storageWarned.current = true
+        tell('This tab cannot keep a recovery copy. Save before leaving.')
+      }
+    }
+  }, [ready, guest, user, saved, p, dirty, layout, views, xray, focus, selected])
   useEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => {
@@ -281,8 +302,15 @@ function App() {
       tell('Open patch.northstarsoftware.com to sign in.')
       return
     }
-    if (!home || dirty) sessionStorage.setItem('patch-return', JSON.stringify(snapshot()))
-    else sessionStorage.removeItem('patch-return')
+    try {
+      prepareLogin(!home || dirty ? snapshot() : undefined)
+    } catch {
+      if (dirty) {
+        open('')
+        tell('Sign-in paused. Allow browser storage first to preserve your desk.')
+        return
+      }
+    }
     leaving.current = true
     location.assign('/auth/login')
   }
@@ -300,6 +328,7 @@ function App() {
         { project: snapshot(), revision: previous?.revision },
       )
       setSaved({ ...data, project: p })
+      returned(false)
       open('')
       tell('Saved revision ' + data.revision)
     })
@@ -391,6 +420,7 @@ function App() {
     if (dirty && !confirm('Sign out and discard unsaved edits?')) return
     run(async () => {
       await request('/auth/logout', 'POST')
+      setGuest(true)
       identify(null)
       copied.current = undefined
       returned(false)

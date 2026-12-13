@@ -28,10 +28,23 @@ function RatingFields({
           <Field label="Data rate" unit="Gbps" min={0} max={1e6} step={0.01} {...field('dataGbps')} />
           <Field label="Power" unit="W" min={0} max={1e6} step={0.1} {...field('powerW')} />
         </div>
-        <Field label="Resolution and refresh rate" {...field('mode')} />
-        <Field label="Colour depth and compression" {...field('displayNote')} />
+        <Field label="Resolution or saved display mode" {...field('mode')} />
+        <div className="pair">
+          <Field
+            label="Refresh rate"
+            unit="Hz"
+            min={0.001}
+            step={0.001}
+            max={1e6}
+            {...field('refreshHz')}
+          />
+          <Field label="Colour depth" unit="bpc" min={1} max={128} {...field('depthBpc')} />
+        </div>
+        <Field label="Compression" {...field('compression')} />
+        <Field label="Other display conditions" {...field('displayNote')} />
         <p>
-          Use one exact mode, e.g. 3840 × 2160 at 144 Hz, 10 bpc with DSC. Leave unknown values blank.
+          Use one exact configuration, e.g. 3840 × 2160, 144 Hz, 10 bpc and DSC. Leave unknown values
+          blank.
         </p>
       </div>
     </details>

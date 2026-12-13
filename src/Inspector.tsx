@@ -26,6 +26,7 @@ import { analyze } from './analysis'
 import { measure } from './geometry'
 import { Field, Glyph, Parent, Vector, metres, mm, statuses, type Editor } from './ui'
 import { EndpointPicker } from './EndpointPicker'
+import { Forwarding } from './Forwarding'
 import { AddPort, PortOptions } from './PortEditor'
 const axes = ['Width', 'Height', 'Depth']
 export function Inspector({
@@ -268,7 +269,9 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
       <Divider label="length checks" />
       <section>
         <div className="row">
-          <h3>Route · {c.anchors.length} anchors</h3>
+          <h3>
+            Route · {c.anchors.length} {c.anchors.length === 1 ? 'anchor' : 'anchors'}
+          </h3>
           <button title="Add clip" disabled={c.anchors.length >= 128} onClick={() => add(true)}>
             <Plus />
             Clip
@@ -486,6 +489,7 @@ function DevicePanel({
               <Field label="Label" value={s.name} commit={(name) => port(s, { name })} />
               <PortOptions port={s} update={(change) => port(s, change)} />
               <Vector value={s.at} commit={(at) => port(s, { at })} />
+              <Forwarding device={d} port={s} update={(change) => port(s, change)} />
               <PortRatings port={s} update={(change) => port(s, change)} />
               {links.length ? (
                 links.map((c) => (
@@ -502,7 +506,15 @@ function DevicePanel({
                   </button>
                   <button
                     title="Remove port"
-                    onClick={() => motion(() => update({ ports: d.ports.filter((x) => x !== s) }))}
+                    onClick={() =>
+                      motion(() =>
+                        update({
+                          ports: d.ports
+                            .filter((x) => x !== s)
+                            .map((x) => (x.forwardsTo?.port === s.id ? { ...x, forwardsTo: null } : x)),
+                        }),
+                      )
+                    }
                   >
                     <Trash2 />
                   </button>

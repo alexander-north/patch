@@ -3,10 +3,11 @@ import { Printer } from 'lucide-react'
 import type { Project, View } from './model'
 import { WorkspaceSheet } from './Workspace'
 import { WiringSheet } from './Schematic'
-import { atWorst, angleFor, poseLabel } from './arms'
+import { atWorst, angleFor, poseLabel, swivels } from './arms'
 import { measure } from './geometry'
 import Schedule, { type ScheduleSheet } from './Schedule'
 import { mm } from './ui'
+import './schedule.css'
 import './blueprint.css'
 
 const sheets = {
@@ -125,7 +126,7 @@ export default function Blueprint({
                 <span>
                   Pose {mm(desk.height)}{' '}
                   {sample.devices
-                    .filter((d) => d.kind === 'arm')
+                    .filter(swivels)
                     .map((d) => ' / ' + d.id + ' ' + angleFor(sample, d.id) + '°')}
                 </span>
               </div>
