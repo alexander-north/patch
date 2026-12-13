@@ -13,12 +13,14 @@ import type { Anchor, Cable, Device, Port, Vec } from './model'
 import { Divider } from './Panels'
 import { constrained, removeItem } from './editing'
 import { resized } from './snapping'
+import { DisplayMount, ArmMount } from './MountControls'
+import { slide, pivot, mounted, canMount, support } from './mounts'
 import { placeDevice } from './placement'
 import { motion } from './motion'
 import { useState } from 'react'
 import { attachment, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
-import { angleFor, setAngle, atWorst, poseLabel } from './arms'
+import { atWorst, poseLabel } from './arms'
 import { CableRatings, PortRatings } from './Ratings'
 import { analyze } from './analysis'
 import { measure } from './geometry'
@@ -358,10 +360,32 @@ function DevicePanel({
   const latest = d.ports.find((port) => port.id === added)
   const update = (data: Partial<Device>) => {
     const q = { ...p, devices: p.devices.map((x) => (x === d ? { ...d, ...data } : x)) }
+    if (data.size && d.kind === 'monitor') {
+      const arm = p.devices.find((a) => a.id === d.parent && a.kind === 'arm')
+      const screen = q.devices.find((a) => a.id === d.id)!
+      if (arm && !canMount(p, arm, screen)) return
+      edit(support(p, screen, arm))
+      return
+    }
+    if (data.size && d.kind === 'arm') {
+      const positioned = placeDevice(q, d.id, d.at)
+      const arm = positioned.devices.find((a) => a.id === d.id)!
+      const screen = mounted(p, d)
+      if (screen && !canMount(positioned, arm, screen)) return
+      edit(slide(positioned, arm, pivot(p, d)))
+      return
+    }
     edit(data.at || data.size || data.parent ? placeDevice(q, d.id, data.at ?? d.at) : q)
   }
   const port = (s: Port, data: Partial<Port>) =>
     update({ ports: d.ports.map((x) => (x === s ? { ...s, ...data } : x)) })
+  const parentArm = p.devices.find((a) => a.kind === 'arm' && a.id === d.parent)
+  const display = d.kind === 'arm' ? mounted(p, d) : undefined
+  const heightRange: [number, number] | undefined = display
+    ? [Math.ceil((display.size[1] / 2 + 6) / 0.91), 100000]
+    : d.kind === 'monitor' && parentArm
+      ? [1, Math.floor((parentArm.size[1] * 0.91 - 6) * 2)]
+      : undefined
   const bound =
     p.devices.some((x) => x.parent === d.id) ||
     p.cables.some(
@@ -371,27 +395,26 @@ function DevicePanel({
     <>
       <section>
         <Field label="Name" value={d.name} commit={(name) => update({ name })} />
-        <Parent
-          p={p}
-          parent={d.parent}
-          exclude={d}
-          change={(parent) => update({ parent, at: attachment(p, d, parent) })}
-        />
-        <h3>Local position · mm</h3>
-        <Vector value={d.at} commit={(at) => update({ at })} />
-        {d.kind === 'arm' && (
-          <Field
-            label="Arm rotation"
-            unit="°"
-            min={-60}
-            max={60}
-            value={angleFor(p, d.id)}
-            commit={(s) => edit(setAngle(p, d.id, +s))}
-          />
+        {d.kind === 'monitor' ? (
+          <DisplayMount {...{ p, d, edit, select }} />
+        ) : d.kind === 'arm' ? (
+          <ArmMount {...{ p, d, edit, select }} />
+        ) : (
+          <>
+            <Parent
+              p={p}
+              parent={d.parent}
+              exclude={d}
+              change={(parent) => update({ parent, at: attachment(p, d, parent) })}
+            />
+            <h3>Local position · mm</h3>
+            <Vector value={d.at} commit={(at) => update({ at })} />
+          </>
         )}
         <h3>Dimensions · mm</h3>
         <Vector
           min={1}
+          heightRange={heightRange}
           value={d.size}
           labels={axes}
           commit={(size) =>
@@ -404,6 +427,14 @@ function DevicePanel({
             })
           }
         />
+        {heightRange && (
+          <p>
+            {display
+              ? 'Minimum shaft height ' + heightRange[0]
+              : 'Maximum mounted height ' + heightRange[1]}{' '}
+            mm for desktop clearance.
+          </p>
+        )}
         <p>{d.profile} · Approximate shape and ports. Verify measurements before buying.</p>
         {d.sources?.map((s, i) => (
           <a href={s} key={i} target="_blank" rel="noreferrer">

@@ -1,5 +1,6 @@
 import { Group, Scene } from 'three'
 import type { Device, Project, Vec } from './model'
+import { pivot } from './mounts'
 import { world } from './geometry'
 import { armBase, deskParts } from './placement'
 
@@ -62,7 +63,7 @@ function stroke(face: Face, points: Vec[], fill?: string, weight = 0.68) {
   face.detail.push({ points, fill, weight })
 }
 
-function equipment(solids: Solid[], group: Group, device: Device) {
+function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
   const [w, h, d] = device.size
   const box = (
     x: number,
@@ -82,10 +83,11 @@ function equipment(solids: Solid[], group: Group, device: Device) {
     const [baseWidth, baseDepth] = armBase(w)
     block(solids, mount, device.id, 0, 0, 0, baseWidth, h * 0.042, baseDepth, true)
     block(solids, mount, device.id, 0, h * 0.042, 0, a, h * 0.958, a)
-    box(0, h * 0.75, 0, a * 1.4, h * 0.18, a * 1.35, true)
-    box(0, h * 0.785, d * 0.48, a * 0.85, h * 0.115, d * 0.96)
-    box(0, h * 0.76, d * 0.49, a * 1.12, h * 0.165, a * 1.1, true)
-    box(0, h * 0.74, d * 0.9, w * 1.45, h * 0.23, d * 0.2, true)
+    const y = pivot(p, device)
+    box(0, y - h * 0.09, 0, a * 1.4, h * 0.18, a * 1.35, true)
+    box(0, y - h * 0.0575, d * 0.48, a * 0.85, h * 0.115, d * 0.96)
+    box(0, y - h * 0.0825, d * 0.49, a * 1.12, h * 0.165, a * 1.1, true)
+    box(0, y - h * 0.115, d * 0.9, w * 1.45, h * 0.23, d * 0.2, true)
     return
   }
   if (device.kind === 'tray') {
@@ -100,6 +102,13 @@ function equipment(solids: Solid[], group: Group, device: Device) {
         ])
     }
     return
+  }
+  if (device.kind === 'monitor' && device.parent === 'desk' && device.at[1] > 0) {
+    const bottom = -device.at[1]
+    const thick = Math.min(12, device.at[1] / 2)
+    box(0, bottom, 0, Math.min(215, w * 0.65), thick, 165, true)
+    box(0, bottom + thick, -d / 2 - 16, 38, h / 2 - bottom - thick, 32)
+    box(0, h / 2 - 28, -d / 2 - 12, 78, 56, 28, true)
   }
   const F = d / 2
   const { front, back, top, sides } = box(0, 0, 0, w, h, d)
@@ -349,7 +358,7 @@ export function stock(p: Project) {
     group.position.set(...world(p, device.id, [0, 0, 0]))
     const up = world(p, device.id, [0, 0, 1])
     group.rotation.y = Math.atan2(up[0] - group.position.x, up[2] - group.position.z)
-    equipment(solids, group, device)
+    equipment(solids, group, device, p)
   }
   scene.updateMatrixWorld()
   return solids

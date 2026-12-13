@@ -417,7 +417,10 @@ function Pane({
       start.result = pullDesk(start.initial, start.camera, dy)
     } else {
       const delta = start.camera.delta(dx, dy, start.clip != null)
-      start.result = moved(start.initial, start.id, start.clip, delta)
+      start.result = moved(start.initial, start.id, start.clip, delta, hidden)
+      const screen = start.result.devices.find((d) => d.id === start.id && d.kind === 'monitor')
+      if (screen && start.initial.devices.find((d) => d.id === start.id)?.parent === 'desk')
+        hint(screen.parent === 'desk' ? undefined : 'Snap to ' + screen.parent)
       if (start.clip != null) {
         const wire = start.result.cables.find((c) => c.id === start.id)!
         const rect = e.currentTarget.getBoundingClientRect()

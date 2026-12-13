@@ -32,6 +32,7 @@ const port = z.strictObject({
   at,
 })
 const device = z.strictObject({
+  pivot: z.number().min(0).max(100000).optional(),
   angle: z.number().min(-60).max(60).optional(),
   ...attachment,
   kind: z.enum([

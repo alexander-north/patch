@@ -64,18 +64,22 @@ test('every arm arc resolves dragged positions in its own projection and hides o
       close(dialAngle(dial, point), angle)
       assert.ok(point[0] > 0 && point[0] < 480 && point[1] > 0 && point[1] < 420)
     }
-    const handles = (hidden: string[]) =>
+    const handles = (hidden: string[], selected = 'M01') =>
       renderToStaticMarkup(
         createElement(Handles, {
           project: p,
           camera,
           hidden,
           view,
-          selected: 'C01',
+          selected,
           onChange: () => {},
         }),
       )
     assert.match(handles([]), /A01 rotation/)
+    assert.doesNotMatch(handles([], 'C01'), /A01 rotation/)
+    assert.doesNotMatch(handles([], 'A01'), /A01 rotation/)
+    assert.match(handles([]), /Turn M01 to portrait/)
+    assert.equal(handles([]).includes('A01 joint height'), view !== 'Top')
     assert.equal(handles([]).includes('Desk height'), view !== 'Top')
     assert.doesNotMatch(handles(['desk', 'A01']), /role="slider"/)
   }

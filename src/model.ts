@@ -32,6 +32,7 @@ export type Device = {
   profile?: string
   sources?: string[]
   angle?: number
+  pivot?: number
 }
 export type Anchor = { id: string; name: string; parent: string; at: Vec }
 export type End = { device: string; port: string }

@@ -1,5 +1,6 @@
 import { attachment } from './anchors'
 import { nextId, stock } from './example'
+import { canMount, onStand } from './mounts'
 import type { Device, Kind, Project, Vec } from './model'
 
 export type ModelRow = {
@@ -147,11 +148,18 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
   // Pair only newly added displays with unoccupied arms, regardless of list order.
   const mounted = { ...p, devices: [...p.devices, ...batch] }
   const free = mounted.devices.filter(
-    (d) => d.kind === 'arm' && !mounted.devices.some((other) => other.parent === d.id),
+    (d) =>
+      d.kind === 'arm' &&
+      !mounted.devices.some((other) => other.kind === 'monitor' && other.parent === d.id),
   )
   for (const device of batch) {
-    if (device.kind !== 'monitor' || !free.length) continue
-    device.parent = free.shift()!.id
+    if (device.kind !== 'monitor') continue
+    const arm = free.find((a) => canMount(mounted, a, device))
+    if (!arm) {
+      Object.assign(device, onStand(mounted, device, device.at))
+      continue
+    }
+    device.parent = arm.id
     device.at = attachment(mounted, device, device.parent)
   }
   // When the first display group is added, centre its bases by display

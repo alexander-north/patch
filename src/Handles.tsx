@@ -3,7 +3,8 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import type { Device, Project, View, WorkspaceProps } from './model'
 import type { Point, projection } from './drawing'
 import { path } from './drawing'
-import { angleFor, armFor, setAngle } from './arms'
+import { angleFor, setAngle } from './arms'
+import { limits, mounted, slide, pivot as joint, orient, canMount } from './mounts'
 import { world } from './geometry'
 
 type Camera = ReturnType<typeof projection>
@@ -52,7 +53,7 @@ export function dialAngle({ origin, u, v }: Dial, point: Point): number {
 
 const ticks = Array.from({ length: 25 }, (_, i) => i * 5 - 60)
 export function armDial(project: Project, arm: Device, camera: Camera, view: Props['view']) {
-  const pivot = arm.size[1] * 0.84
+  const pivot = arm.kind === 'arm' ? joint(project, arm) : arm.size[1] / 2
   const origin = camera.point(world(project, arm.id, [0, pivot, 0]))
   // Keep the grip beyond the rear display ports so it cannot swallow clicks
   // intended for the selected connection in the common starting views.
@@ -99,17 +100,21 @@ type ControlProps = {
   project: Project
   camera: Camera
   onChange: Props['onChange']
+  lift?: Device
   arm?: Device
   dial?: Dial
   children: (active: boolean) => ReactNode
 }
-function Control({ project, camera, onChange, arm, dial, children }: ControlProps) {
+function Control({ project, camera, onChange, arm, lift, dial, children }: ControlProps) {
   const drag = useRef<Drag | null>(null)
   const [active, setActive] = useState(false)
-  const name = arm ? arm.id + ' rotation' : 'Desk height'
-  const value = arm ? angleFor(project, arm.id) : project.desk.height
-  const min = arm ? -60 : project.desk.min,
-    max = arm ? 60 : project.desk.max
+  const name = arm ? arm.id + ' rotation' : lift ? lift.id + ' joint height' : 'Desk height'
+  const value = arm ? angleFor(project, arm.id) : lift ? joint(project, lift) : project.desk.height
+  const { min, max } = arm
+    ? { min: -60, max: 60 }
+    : lift
+      ? limits(lift, mounted(project, lift))
+      : project.desk
   function key(e: KeyboardEvent<SVGGElement>) {
     const step = e.shiftKey ? (arm ? 5 : 50) : arm ? 1 : 10
     const values: Record<string, number> = {
@@ -126,7 +131,10 @@ function Control({ project, camera, onChange, arm, dial, children }: ControlProp
     e.preventDefault()
     e.stopPropagation()
     const n = values[e.key]
-    onChange(arm ? setAngle(project, arm.id, n) : atHeight(project, n), false)
+    onChange(
+      arm ? setAngle(project, arm.id, n) : lift ? slide(project, lift, n) : atHeight(project, n),
+      false,
+    )
   }
   function down(e: PointerEvent<SVGGElement>) {
     e.stopPropagation()
@@ -161,6 +169,11 @@ function Control({ project, camera, onChange, arm, dial, children }: ControlProp
       const [x, y] = d.knob
       const degrees = dialAngle(d.dial, [x + dx, y + dy])
       d.last = setAngle(d.initial, arm.id, Math.round(degrees))
+    } else if (lift) {
+      const fixed = d.initial.devices.find((a) => a.id === lift.id)!
+      const scale = d.camera.matrix.elements[5]
+      if (Math.abs(scale) < 1e-8) return
+      d.last = slide(d.initial, fixed, Math.round(joint(d.initial, fixed) + dy / scale))
     } else d.last = pullDesk(d.initial, d.camera, dy)
     onChange(d.last, true)
   }
@@ -230,10 +243,14 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
   const [right, level] = corners.sort((a, b) => b[0] - a[0])[0]
   const gripX = clamp(right + 26, 16, camera.width - 16),
     gripY = clamp(level, 60, camera.height - 60)
-  const chosen = armFor(project, selected)
-  const arms = project.devices
-    .filter((d) => d.kind === 'arm' && !omitted.has(d.id))
-    .sort((a, b) => Number(a === chosen) - Number(b === chosen))
+  const screen = project.devices.find(
+    (d) => d.id === selected && d.kind === 'monitor' && !omitted.has(d.id),
+  )
+  const lift = project.devices.find(
+    (d) => d.kind === 'arm' && d.id === (screen?.parent ?? selected) && !omitted.has(d.id),
+  )
+  const swivel = screen?.parent === 'desk' ? screen : lift
+  const arms = screen && swivel ? [swivel] : []
   if (camera.width < 118 || camera.height < 125) return null
   return (
     <g strokeLinecap="round" strokeLinejoin="round" className="pw-handles">
@@ -285,7 +302,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
           <Control key={arm.id} {...{ project, camera, onChange, dial, arm }}>
             {(active) => (
               <>
-                <g pointerEvents="none" opacity={active || arm === chosen ? 1 : 0.66}>
+                <g pointerEvents="none" opacity={active ? 1 : 0.86}>
                   <path
                     d={path([pivot, dial.origin, knob])}
                     fill="none"
@@ -335,6 +352,83 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
           </Control>
         )
       })}
+      {lift && view !== 'Top' && (
+        <Control {...{ project, camera, onChange, lift }}>
+          {(active) => {
+            const y = joint(project, lift)
+            const [xPos, yPos] = camera.point(world(project, lift.id, [0, y, 0]))
+            return (
+              <g transform={`translate(${xPos},${yPos})`}>
+                <rect
+                  x="-13"
+                  y="-16"
+                  width="26"
+                  height="32"
+                  rx="10"
+                  fill={active ? ink : paper}
+                  stroke={ink}
+                  strokeWidth="1.4"
+                />
+                <path
+                  d="M0 -9V9M-4 -5L0 -9L4 -5M-4 5L0 9L4 5"
+                  fill="none"
+                  stroke={active ? paper : ink}
+                  strokeWidth="1.7"
+                />
+                {active && tag(-48, 0, Math.round(y) + ' mm')}
+              </g>
+            )
+          }}
+        </Control>
+      )}
+      {screen && <Orientation {...{ project, camera, onChange, screen }} />}
+    </g>
+  )
+}
+
+function Orientation({
+  project,
+  camera,
+  onChange,
+  screen,
+}: Pick<Props, 'project' | 'camera' | 'onChange'> & { screen: Device }) {
+  const [w, h, d] = screen.size
+  const arm = project.devices.find((a) => a.id === screen.parent && a.kind === 'arm')
+  if (arm && !canMount(project, arm, { ...screen, size: [h, w, d] })) return null
+  const [x, y] = camera.point(world(project, screen.id, [w / 2, h, d / 2]))
+  const label = 'Turn ' + screen.id + ' to ' + (w >= h ? 'portrait' : 'landscape')
+  const toggle = () => onChange(orient(project, screen))
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      transform={`translate(${clamp(x, 16, camera.width - 16)},${clamp(y, 55, camera.height - 16)})`}
+      style={{ cursor: 'pointer' }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={toggle}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          e.stopPropagation()
+          toggle()
+        }
+      }}
+    >
+      <title>{label}</title>
+      <rect x="-14" y="-14" width="28" height="28" rx="7" fill={paper} stroke={ink} strokeWidth="1.5" />
+      <g stroke={ink} fill="none" strokeWidth="1.5">
+        <rect
+          x="-7"
+          y="-4"
+          width="9"
+          height="12"
+          rx="1.5"
+          transform={w >= h ? undefined : 'rotate(-90)'}
+        />
+        <path d="M-3 -8 A10 10 0 0 1 8 3M4 0L8 4 11 0" />
+      </g>
     </g>
   )
 }

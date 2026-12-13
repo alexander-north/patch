@@ -41,7 +41,7 @@ import type { End, Layout, Project, View } from './model'
 import { example, empty } from './example'
 import { Home, Account } from './Home'
 import { Divider, Visibility } from './Panels'
-import { constrained, pasteDevice, removeItem } from './editing'
+import { constrained, copyTree, pasteDevice, removeItem } from './editing'
 import type { Device } from './model'
 import { measure } from './geometry'
 import { Glyph, Field, Modal, mm, ReachSummary } from './ui'
@@ -98,7 +98,7 @@ function App() {
     kind: 'New project' | 'Duplicate' | 'Rename'
     name: string
   }>()
-  const copied = useRef<Device | undefined>(undefined)
+  const copied = useRef<Device[] | undefined>(undefined)
   const [busy, wait] = useState(false)
   const [files, list] = useState<FileRow[]>([])
   const [versions, historyRows] = useState<FileRow[]>([])
@@ -421,12 +421,18 @@ function App() {
   const currentDevice = p.devices.find((d) => d.id === selected)
   function copySelection() {
     if (!currentDevice) return
-    copied.current = structuredClone(currentDevice)
-    tell('Copied ' + currentDevice.name + ' · Ctrl+V to paste')
+    copied.current = copyTree(p, currentDevice)
+    const children = copied.current.length - 1
+    tell(
+      'Copied ' +
+        currentDevice.name +
+        (children ? ' + ' + children + ' attached' : '') +
+        ' · Ctrl+V to paste',
+    )
   }
   function pasteSelection() {
     if (!copied.current) return
-    if (p.devices.length >= 256) {
+    if (p.devices.length + copied.current.length > 256) {
       tell('This project can hold 256 devices.')
       return
     }
@@ -435,7 +441,7 @@ function App() {
     motion(() => {
       edit(copy.project)
       select(copy.id)
-      tell('Pasted ' + copy.id)
+      tell('Pasted ' + copy.id + (copied.current!.length > 1 ? ' and attached equipment' : ''))
     })
   }
   function removeSelection() {
