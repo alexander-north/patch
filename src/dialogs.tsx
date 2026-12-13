@@ -4,9 +4,11 @@ import Catalogue from './Catalogue'
 import { useState } from 'react'
 import { MoveRight } from 'lucide-react'
 import { analyze, resolveEnd } from './analysis'
+import { EndpointPicker } from './EndpointPicker'
+import { firstPort } from './ports'
 import type { Device, End, Kind, Project, Cable } from './model'
 import { cable, kinds, nextId, stock } from './example'
-import { Modal, Glyph, endpoint } from './ui'
+import { Modal, Glyph } from './ui'
 export function Add({
   p,
   add,
@@ -52,61 +54,54 @@ export function Connect({
   p,
   from,
   to,
+  selected,
   done,
   close,
 }: {
   p: Project
   from?: End
   to?: End
+  selected?: string
   done: (c: Cable) => void
   close: () => void
 }) {
-  const ends = p.devices.flatMap((d) => d.ports.map((s) => ({ device: d.id, port: s.id })))
-  const idx = (e?: End) => ends.findIndex((x) => e?.device === x.device && e?.port === x.port)
-  const [a, setA] = useState(Math.max(0, idx(from))),
-    [b, setB] = useState(to ? idx(to) : ends.findIndex((e) => e.device !== ends[a]?.device))
+  const [a, setA] = useState(() => from ?? firstPort(p, selected))
+  const [b, setB] = useState(to)
   const [length, set] = useState('2.5')
   const result =
-    ends[a] && ends[b]
+    a && b
       ? cable(
           nextId(p.cables, 'C'),
-          resolveEnd(p, ends[a]).port?.connector || 'Cable',
-          ends[a],
-          ends[b],
+          resolveEnd(p, a).port?.connector || 'Cable',
+          a,
+          b,
           length ? Math.round(Number(length) * 1000) : null,
         )
       : null
   const issues = result ? analyze(p, result).issues : []
-  function port(label: string, index: number, update: (v: number) => void) {
-    return (
-      <label className="field">
-        {label}
-        <select value={index} onChange={(e) => update(+e.target.value)}>
-          <option disabled value={-1}>
-            Select a port
-          </option>
-          {ends.map((e, i) => (
-            <option value={i} key={i}>
-              {e.device} · {endpoint(p, e)} ({resolveEnd(p, e).port?.role})
-            </option>
-          ))}
-        </select>
-      </label>
-    )
-  }
+  const blocked =
+    !result || issues.some((i) => i.level === 'conflict') || result.from.device === result.to.device
   return (
     <Modal title="Connect ports" close={close}>
-      {ends.length < 2 ? (
-        <p>Add at least two ports first.</p>
+      {p.devices.filter((d) => d.ports.length).length < 2 ? (
+        <p>Add ports on at least two devices first.</p>
       ) : (
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (result) done(result)
+            if (!blocked && result) done(result)
           }}
         >
-          {port('From', a, setA)}
-          {port('To', b, setB)}
+          <EndpointPicker
+            p={p}
+            value={a}
+            label="From"
+            change={(end) => {
+              setA(end)
+              if (end.device === b?.device) setB(undefined)
+            }}
+          />
+          <EndpointPicker p={p} value={b} label="To" other={a} change={setB} />
           <label className="field">
             Installed length · metres
             <input
@@ -125,10 +120,7 @@ export function Connect({
               {v.message}
             </p>
           ))}
-          <button
-            className="primary wide"
-            disabled={!result || issues.some((i) => i.level === 'conflict')}
-          >
+          <button className="primary wide" disabled={blocked}>
             Connect cable <MoveRight />
           </button>
         </form>
@@ -141,15 +133,15 @@ export function Guide({ close }: { close: () => void }) {
     <Modal title="Working with Patch" close={close}>
       <h3>Try the sample</h3>
       <p>
-        Select C01, press Extend and watch the gap. Change Installed to 3 m and press Enter, or turn on
-        X-ray and drag clip 2 along the tray. Show worst pose sets the desk and arms to the longest
-        sampled route.
+        Select C01, press Extend and watch the gap. Change Installed to 3 m and press Enter, or turn
+        on X-ray and drag clip 2 along the tray. Show worst pose sets the desk and arms to the
+        longest sampled route.
       </p>
       <h3>Place equipment</h3>
       <p>
-        Open the desk name to start a new desk. Add equipment accepts a list or a stock shape. Drag in
-        the three-quarter view to place an item. Drag left or right in front and back views. Use side
-        view to adjust depth. Drag empty space to pan, scroll to zoom.
+        Open the desk name to start a new desk. Add equipment accepts a list or a stock shape. Drag
+        in the three-quarter view to place an item. Drag left or right in front and back views. Use
+        side view to adjust depth. Drag empty space to pan, scroll to zoom.
       </p>
       <h3>Wire and route</h3>
       <p>
@@ -165,8 +157,8 @@ export function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Shortcuts</h3>
       <p>
-        Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen this
-        guide.
+        Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen
+        this guide.
       </p>
       <div className="row">
         <span className="mono">Build {import.meta.env.PATCH_BUILD}</span>
