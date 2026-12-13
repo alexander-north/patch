@@ -1,20 +1,170 @@
 import {createRoot} from 'react-dom/client'
-import {useState} from 'react'
+import {useEffect,useState,useRef} from 'react'
+import {ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
 import '@fontsource-variable/inter'
-import '@fontsource/ibm-plex-mono/500.css'
-function Proof(){
- const [h,move]=useState(720),[length,set]=useState(2500)
- const run=2200+h-720, margin=length-run-150
- return <main style={{maxWidth:720,margin:'6vh auto',fontFamily:'Inter Variable, sans-serif',padding:24,color:'#26312e'}}>
- <b style={{fontSize:26}}>Patch</b>　<small>01　/　CABLE REACH TEST</small>
- <h1>Will it reach at full height?</h1>
- <svg viewBox="0 0 640 300" style={{background:'radial-gradient(#d7d8d0 .8px,transparent 1px) 0 0/14px 14px',width:'100%'}} fill="white" stroke="#283730" strokeWidth="2">
- <path d="M40 276H600"/><rect x="492" y="170" width="85" height="106" rx="4"/>
- <g transform={'translate(0 '+(276-h*.14)+')'}><path d="M100 10v170M408 10v170" strokeWidth="12" strokeDasharray={h*.14-10+' 300'}/>
- <rect x="70" width="380" height="10"/><path d="M255 0v-20"/><rect x="164" y="-100" width="182" height="80" rx="4"/><path stroke="#ca4b27" strokeWidth="4" fill="none" d={'M270 -32V25H470V'+(h*.14-71)+'H492'}/></g></svg>
- <div style={{display:'flex',gap:20,alignItems:'center',flexWrap:'wrap'}}>Desk {h} mm<input style={{flex:1,accentColor:'#c84c23'}} type="range" aria-label="Desk height" min="720" max="1220" step="10" value={h} onChange={e=>move(+e.target.value)}/><select aria-label="Cable length" style={{fontSize:16,padding:8}} value={length} onChange={e=>set(+e.target.value)}><option value="2500">2.50 m cable</option><option value="3000">3.00 m cable</option></select></div>
- <h2 style={{color:margin<0?'#af401b':'#29674b'}}>{length<run?'Short by '+(run-length)+' mm':margin<0?'Reaches without full slack':'Fits'}</h2>
- <p>Route {run} mm　+　150 mm slack　·　{Math.abs(margin)} mm {margin<0?'below target':'to spare'}</p>
- <small>Illustrative calculation from the Patch specification · Drag to raise the desk.</small></main>
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import './app.css'
+import type {End,Layout,Project,View} from './model'
+import {example,empty} from './example'
+import {measure} from './geometry'
+import {Glyph,Field,Modal,mm,statuses} from './ui'
+import {Add,Connect} from './dialogs'
+import {Inspector} from './Inspector'
+import Workspace from './Workspace'
+
+type Saved={id:string;revision:number;project:Project}
+type FileRow={id:string;revision:number;name:string;updatedAt:string}
+const auth=new URLSearchParams(location.search).get('auth')
+function boot(){
+ if(auth){
+ history.replaceState({},'',location.pathname)
+ const s=sessionStorage.getItem('patch-return')
+ sessionStorage.removeItem('patch-return')
+ if(s)try{return JSON.parse(s) as Project}catch{}
+ }
+ return example()
 }
-createRoot(document.getElementById('root')!).render(<Proof/>)
+async function request(path:string,method='GET',body?:unknown){
+ const res=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+ const data=await res.json() as Saved & {error?:string;user?:{id:string};projects:FileRow[]}
+ if(!res.ok)throw Error(data.error||'Could not complete the request.')
+ return data
+}
+const layouts=[['single',Square,'Single view'],['columns',Columns2,'Side by side'],['rows',Rows2,'Stacked'],['grid',Grid2X2,'Four views']] as const
+function App(){
+ const [p,set]=useState<Project>(boot)
+ const [saved,setSaved]=useState<Saved>()
+ const [user,sign]=useState(false), [busy,wait]=useState(false)
+ const [files,list]=useState<FileRow[]>([])
+ const [note,tell]=useState(auth==='ok'?'Signed in. Save to keep this setup.':auth?'Sign-in did not complete. Your previous session is unchanged.':'')
+ const [selected,select]=useState('C01'),[dialog,open]=useState('')
+ const [left,showLeft]=useState(innerWidth>1070),[right,showRight]=useState(innerWidth>780)
+ const [xray,see]=useState(false)
+ const [layout,split]=useState<Layout>(innerWidth>960?'columns':'single')
+ const [focus,expand]=useState<number|null>(null),[views,look]=useState<View[]>(['Perspective','Side','Front','Back'])
+ const [start,connectFrom]=useState<End>(),[end,connectTo]=useState<End>()
+ const [target,go]=useState<number|null>(null)
+ const past=useRef<Project[]>([]),future=useRef<Project[]>([]),origin=useRef(p)
+ const dirty=saved?saved.project!==p:!!past.current.length||!!auth
+ function edit(q:Project,transient=false){
+ if(!transient&&q!==origin.current){past.current=[...past.current.slice(-79),origin.current];origin.current=q;future.current=[]}
+ set(q)
+ }
+ function stop(){
+ go(null);if(origin.current!==p)edit(p)
+ }
+ function undo(redo=false){
+ const src=redo?future:past,dst=redo?past:future
+ const last=src.current.pop()
+ if(last){go(null);dst.current.push(origin.current);origin.current=last;set(last)}
+ }
+ function pick(id:string){select(id);if(innerWidth<=780){showLeft(false);showRight(true)}}
+ function connect(device?:string,port?:string,to?:End){connectFrom(device&&port?{device,port}:undefined);connectTo(to);open('connect')}
+ function load(project:Project,meta?:Saved){
+ if(dirty&&!confirm('Replace this setup? Unsaved edits will be lost.'))return
+ go(null);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
+ }
+ useEffect(()=>{
+ request('/api/me').then(d=>sign(!!d.user)).catch(()=>tell('Account service unavailable. You can still edit.'))
+ },[])
+ useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),6500);return()=>clearTimeout(id)},[note])
+ useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
+ useEffect(()=>{
+ if(target===null)return
+ const initial=p.desk.height,t0=performance.now(),duration=Math.max(150,Math.abs(initial-target)*4)
+ let id=0
+ function step(now:number){
+ const u=Math.min(1,Math.max(0,(now-t0)/duration))
+ const height=Math.round(initial+(target!-initial)*(u*u*(3-2*u)))
+ edit({...p,desk:{...p.desk,height}},u<1)
+ if(u<1)id=requestAnimationFrame(step);else go(null)
+ }
+ id=requestAnimationFrame(step)
+ return()=>cancelAnimationFrame(id)
+ },[target])
+ async function run(task:()=>Promise<void>){
+ if(busy)return
+ wait(true);try{await task()}catch(e){tell((e as Error).message);open('')}finally{wait(false)}
+ }
+ function login(){
+ if(location.hostname.endsWith('.workers.dev')){tell('Open patch.northstarsoftware.com to sign in.');return}
+ sessionStorage.setItem('patch-return',JSON.stringify(p))
+ location.assign('/auth/login')
+ }
+ function save(copy=false){
+ if(!user){open('signin');return}
+ run(async()=>{
+ const previous=copy?undefined:saved
+ const data=await request('/api/projects'+(previous?'/'+previous.id:''),previous?'PUT':'POST',{project:p,revision:previous?.revision})
+ setSaved({...data,project:p});open('');tell('Saved revision '+data.revision)
+ })
+ }
+ function projects(){
+ if(user)run(async()=>{list((await request('/api/projects')).projects);open('files')})
+ else open('files')
+ }
+ useEffect(()=>{
+ const onKey=(e:KeyboardEvent)=>{
+ if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||dialog)return
+ if(e.metaKey||e.ctrlKey){if(e.key==='s'){e.preventDefault();save()}if(e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}}
+ if(e.key==='Escape'&&target!==null)stop()
+ }
+ window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)
+ })
+ const desk=p.desk
+ const cables=p.cables.map(c=>({...c,m:measure(p,c)}))
+ const issue=cables.find(c=>c.m.currentStatus==='short')??cables.find(c=>c.m.status==='short')
+ const hasArm=p.devices.some(d=>d.kind==='arm')
+ const close=()=>open('')
+ const props={p,edit,selected,select:pick}
+ function slide(k:'height'|'angle',value:number){go(null);edit({...p,desk:{...desk,[k]:value}},true)}
+ return <div className="app" onPointerDownCapture={e=>{if(target!==null&&!(e.target as HTMLElement).closest('.motionrow .primary'))stop()}}>
+ <header className="header">
+ <div className="brand"><svg width="29" height="29" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#c84c23"/><path d="M8 24V12a5 5 0 0 1 5-5h6a6 6 0 0 1 0 12h-5v6" fill="none" stroke="white" strokeWidth="2.6"/><circle cx="14" cy="13" r="2" fill="white"/></svg>Patch</div>
+ <button className="filename" onClick={projects}><span>{p.name}</span><ChevronDown/></button>
+ <span className="muted rev">{dirty?'Unsaved changes':saved?'Revision '+saved.revision:'Example'}</span>
+ <div className="grow"/>
+ <button className="icon" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={()=>undo()}><Undo2/></button><button className="icon" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={()=>undo(true)}><Redo2/></button>
+ <span className="sep"/><button className="outline" disabled={busy} onClick={()=>save()}><Save/>Save</button>
+ <button className="dark" onClick={()=>open(user?'account':'signin')}><UserRound/><span>{user?'Account':'Sign in'}</span></button>
+ </header>
+ <div className="toolbar"><button className={'icon '+(left?'active':'')} title="Equipment panel" onClick={()=>{showLeft(!left);if(innerWidth<980)showRight(false)}}><PanelLeft/></button>
+ <div className="tabs"><button className="current"><Box/>Workspace</button></div><div className="grow"/>
+ <button className={xray?'active':''} onClick={()=>see(!xray)}><ScanLine/>X-ray</button>
+ <span className="sep"/><div className="group">{layouts.map(([l,I,t])=><button key={l} className={(focus!==null?'single':layout)===l?'active':''} title={t} onClick={()=>{split(l);expand(null)}}><I/></button>)}</div>
+ <span className="sep"/><button className={'icon '+(right?'active':'')} title="Inspector" onClick={()=>{showRight(!right);if(innerWidth<980)showLeft(false)}}><PanelRight/></button></div>
+ <div className="body">
+ {left&&<aside className="library panel"><div className="paneltitle">Equipment<button title="Add equipment" onClick={()=>open('add')}><Plus/></button></div>
+ <div className="panelbody"><button onClick={()=>pick('desk')} className={'entry '+(selected==='desk'?'chosen':'')}><Glyph kind="desk"/>Standing desk</button>
+ {p.devices.map(d=><button key={d.id} className={'entry '+(selected===d.id?'chosen':'')} onClick={()=>pick(d.id)}><Glyph kind={d.kind}/><span>{d.name}</span><i>{d.id}</i></button>)}
+ <button className="wide outline" onClick={()=>open('add')}><Plus/>Add equipment</button>
+ <div className="paneltitle">Cables<button title="Connect ports" onClick={()=>connect()}><Plus/></button></div>
+ {cables.map(c=><button key={c.id} onClick={()=>pick(c.id)} className={'entry '+(selected===c.id?'chosen':'')}><i>{c.id}</i><span>{c.name}</span><em className={'dot '+c.m.currentStatus} title={statuses[c.m.currentStatus]}>{c.m.currentStatus==='fits'?<Check/>:<TriangleAlert/>}</em></button>)}
+ <button className="wide outline" onClick={()=>connect()}><Route/>Connect ports</button></div></aside>}
+ <main className="stage"><div className="canvas">
+ <Workspace project={p} selected={selected} onSelect={pick} onChange={edit} xray={xray} layout={focus===null?layout:'single'} views={focus===null?views:[views[focus]]} onExpand={i=>{if(layout==='single'){split('columns');expand(null)}else expand(focus===null?i:null)}} onView={(i,v)=>look(views.map((x,j)=>j===(focus??i)?v:x))}/>
+ </div>
+ <div className="motion">
+ <div className="motionrow"><div className="read"><span>Desk height</span><b>{mm(desk.height)}</b></div>
+ <input type="range" aria-label="Desk height" min={desk.min} max={desk.max} value={desk.height} onChange={e=>slide('height',+e.target.value)} onPointerUp={stop} onKeyUp={stop}/>
+ {target!==null?<button className="primary" onClick={stop}><Pause/>Stop</button>:<><button className="outline" disabled={desk.height<=desk.min} onClick={()=>go(desk.min)}><ArrowDown/>Contract</button><button className="primary" disabled={desk.height>=desk.max} onClick={()=>go(desk.max)}><ArrowUp/>Extend</button></>}
+ </div>
+ {hasArm&&<div className="motionrow arm"><div className="read"><span>Arm angle</span><b>{desk.angle}°</b></div>
+ <input type="range" aria-label="Arm angle" min="-60" max="60" value={desk.angle} onChange={e=>slide('angle',+e.target.value)} onPointerUp={stop} onKeyUp={stop}/><button title="Reset angle" onClick={()=>edit({...p,desk:{...desk,angle:0}})}><RotateCcw/>Reset</button></div>}
+ </div></main>
+ {right&&<Inspector {...props} connect={connect}/>}
+ </div>
+ <footer className="status">{issue?<button onClick={()=>{pick(issue.id);showRight(true)}}><TriangleAlert/>{issue.id} · {issue.m.currentStatus==='short'?'Short by '+mm(issue.m.current-issue.length!):'Too short at full travel'}</button>:<span>Patch</span>}<div className="grow"/><span className="hint">Drag to move　·　Scroll to zoom</span><span>{p.devices.length+1} items　 {p.cables.length} cables　 mm</span></footer>
+ {dialog==='add'&&<Add p={p} close={close} signedIn={user} add={devices=>{edit({...p,devices:[...p.devices,...devices]});pick(devices[0].id);close()}}/>}
+ {dialog==='connect'&&<Connect p={p} from={start} to={end} close={close} done={c=>{edit({...p,cables:[...p.cables,c]});pick(c.id);close()}}/>}
+ {dialog==='files'&&<Modal title="Projects" close={close}><Field label="Project name" value={p.name} commit={name=>edit({...p,name})}/>
+ <div className="row"><button className="outline" onClick={()=>load(empty())}><Plus/>New desk</button><button className="outline" onClick={()=>load(example())}>Load example</button>{user&&<button className="outline" onClick={()=>save(true)}>Save a copy</button>}</div>
+ <h3>Saved projects</h3>{user?files.length?files.map(f=><button className="entry" key={f.id} onClick={()=>run(async()=>{const item=await request('/api/projects/'+f.id);load(item.project,item)})}><FolderOpen/><span>{f.name}</span><i>REV {f.revision}</i></button>):<p>No saved projects yet.</p>:<button className="dark" onClick={()=>open('signin')}>Sign in to open saved desks</button>}</Modal>}
+ {dialog==='signin'&&<Modal title="Save your desk" close={close}><p>Sign in through North Star Accounts to save and reopen private projects. Your current setup will follow you through sign-in.</p>
+ {location.hostname.endsWith('.workers.dev')?<a href="https://patch.northstarsoftware.com/">Open the sign-in site with a fresh sample</a>:<button className="primary wide" onClick={login}>Continue to North Star Accounts</button>}</Modal>}
+ {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
+ {note&&<button className="toast" onClick={()=>tell('')}>{note}<X/></button>}</div>
+}
+createRoot(document.getElementById('root')!).render(<App/>)
+
+
