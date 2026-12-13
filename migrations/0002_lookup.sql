@@ -10,4 +10,3 @@ CREATE TABLE lookup_attempts (
 );
 CREATE INDEX lookup_user_day ON lookup_attempts (user_id, day);
 CREATE INDEX lookup_model ON lookup_attempts (model_hash, started_at);
-
