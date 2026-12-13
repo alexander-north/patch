@@ -160,6 +160,17 @@ function equipment(solids: Solid[], group: Group, device: Device) {
       break
     case 'tower':
       panel(-0.44 * w, 0.14 * h, 0.88 * w, 0.82 * h)
+      stroke(top, [
+        [-0.5 * w, h, 0.36 * d],
+        [0.5 * w, h, 0.36 * d],
+      ])
+      for (let i = 0; i < 6; i++) {
+        const z = (i * 0.056 - 0.25) * d
+        stroke(top, [
+          [-0.29 * w, h, z],
+          [0.29 * w, h, z],
+        ])
+      }
       for (let j = 0; j < 8; j++)
         stroke(front, [
           [-0.32 * w, (0.22 + j * 0.035) * h, F],
@@ -259,6 +270,10 @@ function equipment(solids: Solid[], group: Group, device: Device) {
       )
       break
     case 'speaker': {
+      stroke(top, [
+        [-0.5 * w, h, 0.4 * d],
+        [0.5 * w, h, 0.4 * d],
+      ])
       const r = Math.min(w * 0.37, h * 0.215)
       ring(0, h * 0.335, r, shade)
       ring(0, h * 0.335, r * 0.72, light)
@@ -269,6 +284,15 @@ function equipment(solids: Solid[], group: Group, device: Device) {
     }
     case 'hub':
     case 'dock':
+      stroke(
+        top,
+        [
+          [0.25 * w, h, 0.26 * d],
+          [0.39 * w, h, 0.26 * d],
+        ],
+        undefined,
+        1.6,
+      )
       for (let i = -1; i <= 1; i++) panel(i * 0.25 * w - w * 0.065, h * 0.35, w * 0.13, h * 0.3, dark)
       break
     case 'laptop':

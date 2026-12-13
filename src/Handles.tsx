@@ -54,14 +54,17 @@ const ticks = Array.from({ length: 25 }, (_, i) => i * 5 - 60)
 export function armDial(project: Project, arm: Device, camera: Camera, view: Props['view']) {
   const pivot = arm.size[1] * 0.84
   const origin = camera.point(world(project, arm.id, [0, pivot, 0]))
+  // Keep the grip beyond the rear display ports so it cannot swallow clicks
+  // intended for the selected connection in the common starting views.
+  const clearance = view === 'Perspective' ? 44 : view === 'Top' ? 21 : 0
   const radius = clamp(
-    arm.size[2] * camera.scale,
+    arm.size[2] * camera.scale + clearance,
     45,
     Math.max(46, Math.min(camera.width, camera.height) * 0.36),
   )
   let dial: Dial
   if (view === 'Perspective' || view === 'Top') {
-    // Top and oblique views can show the real horizontal arc through the arm tip.
+    // Top and oblique views can show an arc parallel to the arm tip's travel.
     const straight = setAngle(project, arm.id, 0)
     const basis = (x: number, z: number): Point => {
       const [a, b] = camera.point(world(straight, arm.id, [x, pivot, z]))
@@ -72,7 +75,7 @@ export function armDial(project: Project, arm: Device, camera: Camera, view: Pro
     // The horizontal arc collapses to one line in elevations. An upright dial
     // preserves both signs, including the otherwise ambiguous side views.
     const r = clamp(radius, 36, 61)
-    const above = origin[1] > r + 38
+    const above = origin[1] > 84
     dial = { origin, u: [view === 'Back' ? -r : r, 0], v: [0, above ? -r : r] }
   }
   const points = ticks.map((a) => dialPoint(dial, a))
@@ -225,7 +228,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
     [-depth / 2, depth / 2].map((z) => camera.point([x, height, z])),
   )
   const [right, level] = corners.sort((a, b) => b[0] - a[0])[0]
-  const gripX = clamp(right + 18, 16, camera.width - 16),
+  const gripX = clamp(right + 26, 16, camera.width - 16),
     gripY = clamp(level, 60, camera.height - 60)
   const chosen = armFor(project, selected)
   const arms = project.devices
