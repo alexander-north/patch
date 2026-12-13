@@ -1,5 +1,5 @@
 import type { Cable, End, Project, Ratings } from './model'
-import { resolveEnd } from './analysis'
+import { resolveEnd, traceHost } from './analysis'
 
 export type Capability = 'dataGbps' | 'powerW' | 'mode'
 export type Verdict = 'unknown' | 'limited' | 'matches'
@@ -9,7 +9,7 @@ export type RatingCheck = {
   requested?: string
   verdict: Verdict
   evidence: string[]
-  /** Ordered values are for the first port, cable and second port. */
+  /** Each physical link contributes a port, a cable and a port. */
   values: { label: string; value?: string }[]
 }
 
@@ -49,10 +49,37 @@ function normalized(value?: string) {
   return value?.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
-/** Only compare the three independently entered ratings on this one link.
- * A different display mode is not evidence against the requested mode.
- * Numeric limits, however, can rule out a request even with missing evidence.
- */
+// Follow only declared internal USB links. Do not propagate power or video
+// requirements through a device that may supply power or convert signals.
+function usbPath(p: Project, c: Cable) {
+  const ends = [c.from, c.to]
+  const endpoints = ends.map((end) => resolveEnd(p, end))
+  const usb = (end: End) => /^USB/i.test(resolveEnd(p, end).port?.connector.trim() ?? '')
+  if (
+    !endpoints.some(({ device }) => device?.kind === 'hub' || device?.kind === 'dock') ||
+    endpoints.some(({ device }) => device?.kind === 'tower' || device?.kind === 'laptop') ||
+    !ends.every(usb)
+  )
+    return
+  const paths = ends.flatMap((end) => {
+    const trace = traceHost(p, end)
+    return trace.incomplete
+      ? []
+      : trace.hosts.filter((path) => path.cables[0] === c.id && path.cables.length > 1)
+  })
+  if (paths.length !== 1) return null
+  const path = paths[0]
+  const byId = new Map(p.cables.map((wire) => [wire.id, wire]))
+  const wires: Cable[] = []
+  for (const [i, id] of path.cables.entries()) {
+    const wire = byId.get(id)
+    if (!wire || !usb(wire.from) || !usb(wire.to)) return null
+    // Show each link from the peripheral toward the host, regardless of draw direction.
+    wires.push(wire.from.device === path.devices[i] ? wire : { ...wire, from: wire.to, to: wire.from })
+  }
+  return { wires, host: path.device }
+}
+
 export function compareRatings(p: Project, c: Cable): RatingCheck[] {
   function port(end: End) {
     return {
@@ -60,8 +87,15 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
       ratings: resolveEnd(p, end).port?.ratings,
     }
   }
-  const chain = [port(c.from), { label: c.id, ratings: c.ratings }, port(c.to)]
+  const link = (wire: Cable) => [
+    port(wire.from),
+    { label: wire.id, ratings: wire.ratings },
+    port(wire.to),
+  ]
+  const local = link(c)
   return metrics.map((key): RatingCheck => {
+    const path = key === 'dataGbps' && c.needs?.dataGbps != null ? usbPath(p, c) : undefined
+    const chain = path ? path.wires.flatMap(link) : local
     const values = chain.map(({ label, ratings }) => ({ label, value: format(key, ratings) }))
     const requested = format(key, c.needs)
     const result: RatingCheck = {
@@ -74,6 +108,13 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
     }
     if (requested === undefined) return result
 
+    if (path === null) result.evidence.push('USB host path unconfirmed. Only this link was checked.')
+    if (path) {
+      result.label = 'USB data to ' + path.host
+      result.evidence.push(
+        'Port and cable ratings only. Internal throughput and shared bandwidth are unknown.',
+      )
+    }
     const missing: string[] = []
     const limits: string[] = []
     const other: string[] = []
@@ -111,7 +152,11 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
     if (limits.length) result.evidence.push('Below requirement at ' + limits.join(', ') + '.')
     if (other.length) result.evidence.push('Different entry at ' + other.join(', ') + '.')
     if (missing.length) result.evidence.push('Missing rating at ' + missing.join(', ') + '.')
-    result.verdict = limits.length ? 'limited' : missing.length || other.length ? 'unknown' : 'matches'
+    result.verdict = limits.length
+      ? 'limited'
+      : missing.length || other.length || path === null
+        ? 'unknown'
+        : 'matches'
     return result
   })
 }

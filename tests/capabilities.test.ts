@@ -95,3 +95,55 @@ test('optional fields clear independently and keep a genuine zero value through 
   assert.equal(setRating(a.ratings, 'powerW', '-1'), a.ratings)
   assert.equal(setRating(a.ratings, 'powerW', 'Infinity'), a.ratings)
 })
+
+test('a data request follows the explicit upstream path even with reversed drawing order', () => {
+  const p = example()
+  const [unused, upstream, keyboard] = p.cables
+  keyboard.needs = { dataGbps: 5, powerW: 10 }
+  for (const wire of [keyboard, upstream]) {
+    wire.ratings = { dataGbps: 5, powerW: 10 }
+    for (const end of [wire.from, wire.to]) resolveEnd(p, end).port!.ratings = { ...wire.ratings }
+  }
+  upstream.ratings = { dataGbps: 1, powerW: 0 }
+  unused.ratings = { dataGbps: 0 }
+  const data = () => compareRatings(p, keyboard).find((r) => r.key === 'dataGbps')!
+  assert.equal(data().verdict, 'limited')
+  assert.deepEqual(
+    data().values.map((v) => v.label),
+    ['K01/p1', 'C03', 'D01/p2', 'D01/p1', 'C02', 'P01/p3'],
+  )
+  assert.match(data().evidence.join(' '), /Below requirement at C02/)
+  assert.equal(compareRatings(p, keyboard).find((r) => r.key === 'powerW')!.verdict, 'matches')
+  ;[keyboard.from, keyboard.to] = [keyboard.to, keyboard.from]
+  ;[upstream.from, upstream.to] = [upstream.to, upstream.from]
+  assert.equal(data().verdict, 'limited')
+  upstream.ratings = { dataGbps: 5 }
+  assert.equal(data().verdict, 'matches')
+  resolveEnd(p, upstream.to).port!.ratings = undefined
+  assert.equal(data().verdict, 'unknown')
+  assert.match(data().evidence.join(' '), /Missing rating at P01\/p3/)
+})
+
+test('do not infer USB forwarding from a model name, an unrelated socket or a missing uplink', () => {
+  const p = example()
+  const [, upstream, keyboard] = p.cables
+  keyboard.needs = keyboard.ratings = { dataGbps: 5 }
+  for (const end of [keyboard.from, keyboard.to]) resolveEnd(p, end).port!.ratings = { dataGbps: 5 }
+  upstream.ratings = { dataGbps: 1 }
+  function incomplete() {
+    const row = compareRatings(p, keyboard).find((r) => r.key === 'dataGbps')!
+    assert.equal(row.verdict, 'unknown')
+    assert.equal(row.values.length, 3)
+    assert.match(row.evidence.join(' '), /host path unconfirmed/)
+  }
+  const port = resolveEnd(p, upstream.from).port!
+  port.connector = 'HDMI'
+  incomplete()
+  port.connector = 'USB-C'
+  const dock = resolveEnd(p, keyboard.from).device!
+  dock.profile = 'Other dock'
+  incomplete()
+  dock.profile = 'Generic Dock v1'
+  p.cables.splice(1, 1)
+  incomplete()
+})

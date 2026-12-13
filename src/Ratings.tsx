@@ -101,8 +101,9 @@ export function CableRatings({
         <p>Unknown · {unknown.map((check) => check.label.toLowerCase()).join(', ')}.</p>
       )}
       <p>
-        Edit each port on its device. This compares the two ports and cable only. Display entries must
-        match exactly. Protocols and upstream links are unchecked.
+        Edit ports on each device. USB data requests follow known links to the host. Power and display
+        checks cover this cable and its ports. Display entries must match exactly. Protocol support is
+        unverified.
       </p>
     </section>
   )

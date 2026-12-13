@@ -236,8 +236,9 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
           linked arms, only a subset of combinations is checked. Verify clearance and bends on site.
         </p>
         <p>
-          <strong>Capabilities.</strong> Each check compares the entered requirements with the two ports
-          and cable. Display entries must match exactly. Protocols and upstream links are unchecked.
+          <strong>Capabilities.</strong> USB data requests follow known links to the host. Power and
+          display checks cover each cable and its ports. Display entries must match exactly. Protocol
+          support is unverified.
         </p>
       </div>
     </>

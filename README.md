@@ -22,7 +22,7 @@ Private project access is checked on the Worker using the verified issuer and su
 
 - The physical model sums straight 3D segments through the chosen anchors in millimetres. Slack is separate. It checks both relevant desk limits, current angles and arm samples every 5° from −60° to +60°. It checks coupled pairs together and uses a bounded search for three or more interacting arms. Allow for unsampled positions, collisions, cable stiffness, bends and sag.
 - Profiles are snapshots. Generic dimensions and port locations need review. Device placement is an editable starting point. Crowded labels and equipment can overlap.
-- Link checks compare declared endpoint and cable ratings. Unknown evidence stays unknown. USB tracing follows explicit internal links on supported generic profiles. Model-specific forwarding, host restrictions, power budgets and end-to-end bandwidth are incomplete.
+- USB data requests follow explicit links on supported generic hubs and docks to compare port and cable ratings up to the host. Power and display checks cover each individual cable and its ports. Unknown evidence stays unknown. Model-specific forwarding, host restrictions, power budgets and end-to-end bandwidth are incomplete.
 - Live search is optional. An explicit signed-in search sends the model name with a specification query to Perplexity. Keep private information out of model names. The Worker reuses results across users for 30 days. Each user gets up to five uncached attempts per UTC day. The database permits 100 attempts total including failures. This cap does not reset daily. Manual entry stays available.
 - Each save request is limited to 512 KiB, 256 devices, 512 cables, 128 ports per device and 128 anchors per cable.
 
