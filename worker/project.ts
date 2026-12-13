@@ -17,7 +17,9 @@ const at = z.tuple([coord, coord, coord])
 const attachment = { id, name: label, parent: id, at }
 const end = z.strictObject({ device: id, port: id })
 
+const ratings=z.strictObject({dataGbps:z.number().nonnegative().max(1e6).optional(),powerW:z.number().nonnegative().max(1e6).optional(),mode:z.string().max(128).optional(),displayNote:z.string().max(128).optional()})
 const port = z.strictObject({
+  ratings:ratings.optional(),
   id,
   name: label,
   connector: z.string().max(128),
@@ -25,6 +27,7 @@ const port = z.strictObject({
   at,
 })
 const device = z.strictObject({
+  angle:z.number().min(-60).max(60).optional(),
   ...attachment,
   kind: z.enum([
     'arm',
@@ -48,6 +51,7 @@ const device = z.strictObject({
     .optional(),
 })
 const cable = z.strictObject({
+  ratings:ratings.optional(),needs:ratings.optional(),
   id,
   name: label,
   from: end,
