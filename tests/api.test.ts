@@ -280,7 +280,17 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     revision,
     project,
   })
-  const update = { ...project, name: 'Second revision' }
+  const update = {
+    ...project,
+    name: 'Second revision',
+    workspace: {
+      layout: 'grid',
+      focus: 3,
+      views: ['Perspective', 'Side', 'Front', 'Back'],
+      xray: true,
+      selected: 'desk',
+    },
+  }
   const saved = await request(target, owner, 'PUT', {
     revision,
     project: update,
@@ -328,6 +338,15 @@ test('server rejects broken geometry, unknown fields, bad links, dangling endpoi
   for (const patch of [
     { desk: { ...project.desk, height: 20 } },
     { owner: 'foreign' },
+    {
+      workspace: {
+        layout: 'columns',
+        focus: 3,
+        views: ['Front', 'Back', 'Side', 'Perspective'],
+        xray: false,
+        selected: 'desk',
+      },
+    },
     {
       devices: [
         { ...pc, parent: lcd.id },

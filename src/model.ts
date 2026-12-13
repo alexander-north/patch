@@ -55,7 +55,15 @@ export type Desk = {
   height: number
   angle: number
 }
+export type WorkspaceSettings = {
+  layout: Layout
+  focus: number | null
+  views: View[]
+  xray: boolean
+  selected: string
+}
 export type Project = {
+  workspace?: WorkspaceSettings
   version: 1
   name: string
   desk: Desk
@@ -66,7 +74,7 @@ export type Project = {
 export type View = 'Front' | 'Back' | 'Side' | 'Perspective'
 export type Layout = 'single' | 'columns' | 'rows' | 'grid'
 // desk origin is centre of top surface. floor origin directly below it. Parent 'desk', 'floor' or device ID.
-// Arm atop desk rotates around local Y by desk.angle degrees. Its children and anchors inherit rotation.
+// Primary arm rotates around local Y by desk.angle. Secondary arms can override it. Its children and anchors inherit rotation.
 export type WorkspaceProps = {
   project: Project
   selected: string

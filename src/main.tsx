@@ -48,6 +48,19 @@ import Workspace from './Workspace'
 
 type Saved = { id: string; revision: number; project: Project; historical?: boolean }
 type FileRow = { id: string; revision: number; name: string; updatedAt: string }
+function defaultLayout(): NonNullable<Project['workspace']> {
+  return {
+    layout: 'columns',
+    focus: innerWidth > 1000 && innerWidth / innerHeight > 1.15 ? null : 0,
+    views: ['Perspective', 'Side', 'Front', 'Back'],
+    xray: false,
+    selected: 'C01',
+  }
+}
+function selection(p: Project, id: string) {
+  if (id === 'desk' || p.devices.some((d) => d.id === id) || p.cables.some((c) => c.id === id)) return id
+  return p.cables[0]?.id ?? 'desk'
+}
 const auth = new URLSearchParams(location.search).get('auth')
 let restoredDraft = false
 function boot() {
@@ -92,7 +105,8 @@ function App() {
   const [note, tell] = useState(
     auth && auth !== 'ok' ? 'Sign-in did not complete. Your previous session is unchanged.' : '',
   )
-  const [selected, select] = useState('C01'),
+  const initial = p.workspace ?? defaultLayout()
+  const [selected, select] = useState(selection(p, initial.selected)),
     [dialog, open] = useState('')
   const [left, showLeft] = useState(innerWidth > 1110),
     [right, showRight] = useState(innerWidth > 780)
@@ -108,12 +122,21 @@ function App() {
       window.removeEventListener('afterprint', end)
     }
   }, [])
-  const [xray, see] = useState(false)
-  const [layout, split] = useState<Layout>('columns')
-  const [focus, expand] = useState<number | null>(
-      innerWidth > 1000 && innerWidth / innerHeight > 1.15 ? null : 0,
-    ),
-    [views, look] = useState<View[]>(['Perspective', 'Side', 'Front', 'Back'])
+  const [xray, see] = useState(initial.xray)
+  const [layout, split] = useState<Layout>(initial.layout)
+  const [focus, expand] = useState<number | null>(initial.focus),
+    [views, look] = useState<View[]>(initial.views)
+  function snapshot(): Project {
+    return { ...p, workspace: { layout, focus, views, xray, selected: selection(p, selected) } }
+  }
+  function restoreViews(doc: Project) {
+    const view = doc.workspace ?? defaultLayout()
+    split(view.layout)
+    look(view.views)
+    expand(view.focus)
+    see(view.xray)
+    select(selection(doc, view.selected))
+  }
   const [start, connectFrom] = useState<End>(),
     [end, connectTo] = useState<End>()
   const [target, go] = useState<number | null>(null)
@@ -146,6 +169,7 @@ function App() {
       dst.current.push(origin.current)
       origin.current = last
       set(last)
+      select(selection(last, selected))
     }
   }
   function pick(id: string) {
@@ -172,10 +196,11 @@ function App() {
     past.current = []
     future.current = []
     set(project)
-    select(project.cables[0]?.id ?? 'desk')
+    restoreViews(project)
     open('')
   }
   useEffect(() => {
+    if (import.meta.env.DEV) return
     request<{ user: { id: string } | null }>('/api/me')
       .then((d) => {
         sign(!!d.user)
@@ -244,7 +269,7 @@ function App() {
       tell('Open patch.northstarsoftware.com to sign in.')
       return
     }
-    if (saved || dirty || !fresh) sessionStorage.setItem('patch-return', JSON.stringify(p))
+    if (saved || dirty || !fresh) sessionStorage.setItem('patch-return', JSON.stringify(snapshot()))
     else sessionStorage.removeItem('patch-return')
     leaving.current = true
     location.assign('/auth/login')
@@ -260,7 +285,7 @@ function App() {
       const data = await request<Pick<Saved, 'id' | 'revision'>>(
         '/api/projects' + (previous ? '/' + previous.id : ''),
         previous ? 'PUT' : 'POST',
-        { project: p, revision: previous?.revision },
+        { project: snapshot(), revision: previous?.revision },
       )
       setSaved({ ...data, project: p })
       open('')
@@ -809,7 +834,9 @@ function App() {
             Sign in through North Star Accounts to save and reopen private projects. Your current setup
             will follow you through sign-in.
           </p>
-          {location.hostname.endsWith('.workers.dev') ? (
+          {import.meta.env.DEV ? (
+            <p>Local UI preview. Use the Worker with a registered origin for account features.</p>
+          ) : location.hostname.endsWith('.workers.dev') ? (
             <a href="https://patch.northstarsoftware.com/">Open the sign-in site with a fresh sample</a>
           ) : (
             <button className="primary wide" onClick={login}>
@@ -839,7 +866,8 @@ function App() {
                 future.current = []
                 origin.current = example()
                 set(origin.current)
-                select('C01')
+                restoreViews(origin.current)
+                page('Workspace')
                 close()
                 tell('Signed out')
               })

@@ -111,6 +111,16 @@ function coherent(doc: Project) {
 export const projectSchema = z
   .strictObject({
     version: z.literal(1),
+    workspace: z
+      .strictObject({
+        layout: z.enum(['columns', 'rows', 'grid']),
+        focus: z.number().int().min(0).max(3).nullable(),
+        views: z.array(z.enum(['Perspective', 'Front', 'Back', 'Side'])).length(4),
+        xray: z.boolean(),
+        selected: id,
+      })
+      .refine((v) => v.focus === null || v.focus < (v.layout === 'grid' ? 4 : 2))
+      .optional(),
     name: label,
     desk,
     devices: z.array(device).max(256),
