@@ -1,0 +1,22 @@
+.blueprint{display:flex;min-width:0;width:100%}
+.print-settings{padding:20px;width:224px;flex:none;overflow:auto;border-right:1px solid var(--border);overflow-wrap:anywhere}
+.print-settings label{display:flex;align-items:center;gap:7px;cursor:pointer;padding:4px 0;font-size:12px}
+.print-settings label input{width:15px;height:15px}
+.preview{flex:1;min-width:0;overflow:auto;background:#edeee8;padding:24px}
+.print-views{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.print-views.one{grid-template-columns:1fr}
+.print-views figure{margin:0;border:1px solid #cacdc5;break-inside:avoid}
+.print-views figcaption{text-align:center;font:11px var(--mono);margin:4px 0 8px}
+.print-index{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;font-size:11px;border-top:1px solid #cacdc5;padding-top:10px}
+.print-index b{font:500 11px var(--mono)}
+@media(max-width:700px){.blueprint{flex-direction:column}.print-settings{width:100%;max-height:32%;border-bottom:1px solid var(--border);padding:12px}.print-settings label{display:inline-flex;margin-right:10px}.preview{padding:8px}}
+@page{size:auto;margin:12mm}
+@media print{
+ html,body,#root,.app,.app .body,.blueprint,.preview{display:block!important;height:auto!important;overflow:visible!important;background:#fff!important;color:#111!important;width:auto!important;margin:0!important;padding:0!important}
+ .app>:not(.body),.body>:not(.blueprint),.print-settings,.toast,dialog{display:none!important}
+ .preview>:first-child,.preview>:first-child .ps-sheet:first-child{break-before:auto}
+ .print-index{break-inside:avoid}
+ .print-views svg{display:block;max-height:145mm}
+ .print-views:not(.one) svg{max-height:72mm}
+ .preview p{color:#222}
+}

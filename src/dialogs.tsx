@@ -1,3 +1,4 @@
+import Catalogue from './Catalogue'
 import {useState} from 'react'
 import {Plus,MoveRight} from 'lucide-react'
 import {analyze,resolveEnd} from './analysis'
@@ -13,7 +14,7 @@ export function Add({p,add,close,signedIn}:{p:Project;add:(devices:Device[])=>vo
  add([stock(kind,id,at,kinds[kind]+(n?' '+(n+1):''),kind==='monitor'?arm?.id:undefined)])
  }
  return <Modal title="Add equipment" close={close}><p>Place a generic shape, then edit its measurements and ports in the inspector.</p>
- <div className="tiles">{(Object.keys(kinds) as Kind[]).map(k=><button className="outline" key={k} onClick={()=>insert(k)}><Glyph kind={k} size={20}/>{kinds[k]}</button>)}</div></Modal>
+ <div className="tiles">{(Object.keys(kinds) as Kind[]).map(k=><button className="outline" key={k} onClick={()=>insert(k)}><Glyph kind={k} size={20}/>{kinds[k]}</button>)}</div><Catalogue p={p} signedIn={signedIn} add={add}/></Modal>
 }
 export function Connect({p,from,to,done,close}:{p:Project;from?:End;to?:End;done:(c:Cable)=>void;close:()=>void}){
  const ends=p.devices.flatMap(d=>d.ports.map(s=>({device:d.id,port:s.id})))

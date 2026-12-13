@@ -1,0 +1,46 @@
+import {useState} from 'react'
+import {Printer} from 'lucide-react'
+import type {Project,View} from './model'
+import {WorkspaceSheet} from './Workspace'
+import {WiringSheet} from './Schematic'
+import {measure} from './geometry'
+import Schedule,{type ScheduleSheet} from './Schedule'
+import {mm} from './ui'
+import './blueprint.css'
+
+const sheets={workspace:'Workspace',wiring:'Wiring map',schedule:'Cable schedule',routing:'Routing',labels:'Labels'}
+type Sheet=keyof typeof sheets
+const names=Object.keys(sheets) as Sheet[]
+const views:View[]=['Perspective','Front','Side','Back']
+const name=(v:View)=>v==='Perspective'?'Three-quarter':v
+function toggle<T>(items:T[],v:T){return items.includes(v)?items.filter(x=>x!==v):[...items,v]}
+export default function Blueprint({p,revision,selected,select,initial}:{p:Project;revision?:number;selected:string;select:(id:string)=>void;initial:View[]}){
+ const [chosen,set]=useState(names)
+ const [angles,show]=useState([...new Set(initial)])
+ const cable=p.cables.find(c=>c.id===selected)??p.cables[0]
+ const m=cable&&measure(p,cable)
+ const [critical,pose]=useState(false)
+ const sample=m&&critical?{...p,desk:{...p.desk,height:m.height,angle:m.angle}}:p
+ const desk=sample.desk
+ const content=chosen.filter((v):v is ScheduleSheet=>v!=='workspace'&&v!=='wiring').sort((a,b)=>names.indexOf(a)-names.indexOf(b))
+ return <div className="blueprint">
+ <aside className="print-settings">
+ <h2>Print packet</h2>
+ <p>{revision?'Saved revision '+revision:'Current draft'} · {p.name}</p>
+ <h3>Sheets</h3>{names.map(k=><label key={k}><input type="checkbox" checked={chosen.includes(k)} onChange={()=>set(toggle(chosen,k))}/>{sheets[k]}</label>)}
+ {chosen.includes('workspace')&&<><h3>Workspace views</h3>{views.map(v=><label key={v}><input type="checkbox" checked={angles.includes(v)} disabled={angles.length===1&&angles[0]===v} onChange={()=>show(toggle(angles,v))}/>{name(v)}</label>)}
+ {cable&&<label><input type="checkbox" checked={critical} onChange={()=>pose(!critical)}/>Worst pose for {cable.id}</label>}</>}
+ <button className="primary wide" disabled={!chosen.length} onClick={()=>window.print()}><Printer/>Print / Save PDF</button>
+ <p>Use A4 or Letter, portrait. Print labels at 100% and check the 50 mm reference.</p></aside>
+ <div className="preview">
+ {!chosen.length&&<p>Choose a sheet to preview.</p>}
+ {chosen.includes('workspace')&&<div className="ps-packet"><section className="ps-sheet">
+ <div className="ps-heading"><div><div className="ps-code">Patch / {p.name}</div><h2>Workspace</h2></div><span className="ps-code">{revision?'Rev '+revision:'Draft'}</span></div>
+ <div className="ps-meta"><span>Desk {desk.width} × {desk.depth} × {desk.thickness} mm</span><span>Travel {desk.min}–{desk.max} mm</span><span>Pose {mm(desk.height)} / {desk.angle}°</span></div>
+ <div className={'print-views '+(angles.length===1?'one':'')}>{angles.map(v=><figure key={v}><WorkspaceSheet project={sample} view={v} selected={cable?.id}/><figcaption>{name(v)}</figcaption></figure>)}</div>
+ {m&&<p>{cable.id} · {cable.name} · Longest sampled route {mm(m.worst)} at {mm(m.height)} and {m.angle}°. Heavy line marks the selected cable. Dimensions in mm.</p>}
+ <div className="print-index">{p.devices.map(d=><div key={d.id}><b>{d.id}</b> {d.name}</div>)}</div></section></div>}
+ {chosen.includes('wiring')&&<WiringSheet project={p} revision={revision}/>}
+ <Schedule project={p} revision={revision} onSelect={select} selected={selected} sheets={content}/>
+ </div></div>
+}

@@ -1,5 +1,6 @@
 import {ArrowUp,ArrowDown,Plus,X,Trash2,TriangleAlert,Check,MoveRight,Unplug} from 'lucide-react'
 import type {Anchor,Cable,Device,Port,Project,Vec} from './model'
+import {analyze} from './analysis'
 import {measure,world} from './geometry'
 import {Field,Glyph,Parent,Vector,deviceName,endpoint,metres,mm,statuses,type Editor} from './ui'
 import {nextId} from './example'
@@ -51,7 +52,7 @@ function CablePanel({p,c,edit,select}:Change&{c:Cable}){
  <Vector value={a.at} commit={at=>anchor(a,{at})}/>
  <div className="row"><span>Offset · mm</span><button disabled={!i} title="Move earlier" onClick={()=>swap(i,i-1)}><ArrowUp/></button><button disabled={i===c.anchors.length-1} title="Move later" onClick={()=>swap(i,i+1)}><ArrowDown/></button><button title="Remove clip" onClick={()=>update({anchors:c.anchors.filter(x=>x!==a)})}><X/></button></div></details>)}
  <p>Sampled estimate. Segments run straight between anchors. Clearance and bend radius are unchecked.</p></section>
- <section><Field label="Cable name" value={c.name} commit={name=>update({name})}/><button className="danger wide" onClick={()=>{edit({...p,cables:p.cables.filter(x=>x!==c)});select('desk')}}><Unplug/>Disconnect</button></section></>
+ <section><h3>Connection checks</h3>{analyze(p,c).issues.map((i,k)=><p className={i.level==='conflict'?'danger':''} key={k}>{i.message}</p>)}<p>Signal modes, data rate and power are unverified.</p><Field label="Cable name" value={c.name} commit={name=>update({name})}/><button className="danger wide" onClick={()=>{edit({...p,cables:p.cables.filter(x=>x!==c)});select('desk')}}><Unplug/>Disconnect</button></section></>
 }
 function DevicePanel({p,edit,d,select,connect}:Change&{d:Device;connect:(id:string,port:string)=>void}){
  const update=(data:Partial<Device>)=>edit({...p,devices:p.devices.map(x=>x===d?{...d,...data}:x)})

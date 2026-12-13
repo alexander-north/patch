@@ -1,6 +1,8 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState,useRef} from 'react'
-import {ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
+import Schematic from './Schematic'
+import Blueprint from './Blueprint'
+import {Workflow,BookOpen,ArrowUp,ArrowDown,ChevronDown,Columns2,Rows2,Grid2X2,Square,Plus,Undo2,Redo2,Save,PanelLeft,PanelRight,ScanLine,Pause,TriangleAlert,Box,FolderOpen,UserRound,Check,LogOut,RotateCcw,X,Route} from 'lucide-react'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
@@ -39,13 +41,16 @@ function App(){
  const [note,tell]=useState(auth==='ok'?'Signed in. Save to keep this setup.':auth?'Sign-in did not complete. Your previous session is unchanged.':'')
  const [selected,select]=useState('C01'),[dialog,open]=useState('')
  const [left,showLeft]=useState(innerWidth>1070),[right,showRight]=useState(innerWidth>780)
+ const [mode,page]=useState('Workspace')
  const [xray,see]=useState(false)
  const [layout,split]=useState<Layout>(innerWidth>960?'columns':'single')
  const [focus,expand]=useState<number|null>(null),[views,look]=useState<View[]>(['Perspective','Side','Front','Back'])
  const [start,connectFrom]=useState<End>(),[end,connectTo]=useState<End>()
  const [target,go]=useState<number|null>(null)
  const past=useRef<Project[]>([]),future=useRef<Project[]>([]),origin=useRef(p)
- const dirty=saved?saved.project!==p:!!past.current.length||!!auth
+ const [returning,returned]=useState(!!auth)
+ const dirty=saved?saved.project!==p:!!past.current.length||returning
+ const leaving=useRef(false)
  function edit(q:Project,transient=false){
  if(!transient&&q!==origin.current){past.current=[...past.current.slice(-79),origin.current];origin.current=q;future.current=[]}
  set(q)
@@ -62,13 +67,13 @@ function App(){
  function connect(device?:string,port?:string,to?:End){connectFrom(device&&port?{device,port}:undefined);connectTo(to);open('connect')}
  function load(project:Project,meta?:Saved){
  if(dirty&&!confirm('Replace this setup? Unsaved edits will be lost.'))return
- go(null);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
+ go(null);page('Workspace');returned(false);setSaved(meta);origin.current=project;past.current=[];future.current=[];set(project);select(project.cables[0]?.id??'desk');open('')
  }
  useEffect(()=>{
  request('/api/me').then(d=>sign(!!d.user)).catch(()=>tell('Account service unavailable. You can still edit.'))
  },[])
  useEffect(()=>{if(!note)return;const id=setTimeout(()=>tell(''),6500);return()=>clearTimeout(id)},[note])
- useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
+ useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{if(leaving.current)return;e.preventDefault();e.returnValue=true};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
  useEffect(()=>{
  if(target===null)return
  const initial=p.desk.height,t0=performance.now(),duration=Math.max(150,Math.abs(initial-target)*4)
@@ -89,7 +94,7 @@ function App(){
  function login(){
  if(location.hostname.endsWith('.workers.dev')){tell('Open patch.northstarsoftware.com to sign in.');return}
  sessionStorage.setItem('patch-return',JSON.stringify(p))
- location.assign('/auth/login')
+ leaving.current=true;location.assign('/auth/login')
  }
  function save(copy=false){
  if(!user){open('signin');return}
@@ -106,7 +111,8 @@ function App(){
  useEffect(()=>{
  const onKey=(e:KeyboardEvent)=>{
  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||dialog)return
- if(e.metaKey||e.ctrlKey){if(e.key==='s'){e.preventDefault();save()}if(e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}}
+ if(e.metaKey||e.ctrlKey){if(e.key==='p'&&mode!=='Blueprint'){e.preventDefault();page('Blueprint')}
+ if(e.key==='s'){e.preventDefault();save()}if(e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey)}}
  if(e.key==='Escape'&&target!==null)stop()
  }
  window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)
@@ -128,12 +134,15 @@ function App(){
  <span className="sep"/><button className="outline" disabled={busy} onClick={()=>save()}><Save/>Save</button>
  <button className="dark" onClick={()=>open(user?'account':'signin')}><UserRound/><span>{user?'Account':'Sign in'}</span></button>
  </header>
- <div className="toolbar"><button className={'icon '+(left?'active':'')} title="Equipment panel" onClick={()=>{showLeft(!left);if(innerWidth<980)showRight(false)}}><PanelLeft/></button>
- <div className="tabs"><button className="current"><Box/>Workspace</button></div><div className="grow"/>
+ <div className="toolbar"><button className={'icon '+(left?'active':'')} disabled={mode==='Blueprint'} title="Equipment panel" onClick={()=>{showLeft(!left);if(innerWidth<980)showRight(false)}}><PanelLeft/></button>
+ <div className="tabs">{([['Workspace',Box],['Schematic',Workflow],['Blueprint',BookOpen]] as const).map(([m,Icon])=><button key={m} title={m} className={mode===m?'current':''} onClick={()=>page(m)}><Icon/>{m}</button>)}</div><div className="grow"/>
+ {mode==='Workspace'&&<>
  <button className={xray?'active':''} onClick={()=>see(!xray)}><ScanLine/>X-ray</button>
  <span className="sep"/><div className="group">{layouts.map(([l,I,t])=><button key={l} className={(focus!==null?'single':layout)===l?'active':''} title={t} onClick={()=>{split(l);expand(null)}}><I/></button>)}</div>
- <span className="sep"/><button className={'icon '+(right?'active':'')} title="Inspector" onClick={()=>{showRight(!right);if(innerWidth<980)showLeft(false)}}><PanelRight/></button></div>
+ </>}{mode==='Schematic'&&<button onClick={()=>connect()}><Route/>Connect ports</button>}
+ <span className="sep"/><button disabled={mode==='Blueprint'} className={'icon '+(right?'active':'')} title="Inspector" onClick={()=>{showRight(!right);if(innerWidth<980)showLeft(false)}}><PanelRight/></button></div>
  <div className="body">
+ {mode==='Blueprint'?<Blueprint p={p} selected={selected} select={select} revision={dirty?undefined:saved?.revision} initial={focus!==null?[views[focus]]:views.slice(0,layout==='grid'?4:layout==='single'?1:2)}/>:<>
  {left&&<aside className="library panel"><div className="paneltitle">Equipment<button title="Add equipment" onClick={()=>open('add')}><Plus/></button></div>
  <div className="panelbody"><button onClick={()=>pick('desk')} className={'entry '+(selected==='desk'?'chosen':'')}><Glyph kind="desk"/>Standing desk</button>
  {p.devices.map(d=><button key={d.id} className={'entry '+(selected===d.id?'chosen':'')} onClick={()=>pick(d.id)}><Glyph kind={d.kind}/><span>{d.name}</span><i>{d.id}</i></button>)}
@@ -141,8 +150,8 @@ function App(){
  <div className="paneltitle">Cables<button title="Connect ports" onClick={()=>connect()}><Plus/></button></div>
  {cables.map(c=><button key={c.id} onClick={()=>pick(c.id)} className={'entry '+(selected===c.id?'chosen':'')}><i>{c.id}</i><span>{c.name}</span><em className={'dot '+c.m.currentStatus} title={statuses[c.m.currentStatus]}>{c.m.currentStatus==='fits'?<Check/>:<TriangleAlert/>}</em></button>)}
  <button className="wide outline" onClick={()=>connect()}><Route/>Connect ports</button></div></aside>}
- <main className="stage"><div className="canvas">
- <Workspace project={p} selected={selected} onSelect={pick} onChange={edit} xray={xray} layout={focus===null?layout:'single'} views={focus===null?views:[views[focus]]} onExpand={i=>{if(layout==='single'){split('columns');expand(null)}else expand(focus===null?i:null)}} onView={(i,v)=>look(views.map((x,j)=>j===(focus??i)?v:x))}/>
+ <main className="stage">{mode==='Schematic'?<Schematic {...props} select={select} connect={(a,b)=>connect(a.device,a.port,b)}/>:<><div className="canvas">
+ <Workspace project={p} selected={selected} onSelect={select} onChange={edit} xray={xray} layout={focus===null?layout:'single'} views={focus===null?views:[views[focus]]} onExpand={i=>{if(layout==='single'){split('columns');expand(null)}else expand(focus===null?i:null)}} onView={(i,v)=>look(views.map((x,j)=>j===(focus??i)?v:x))}/>
  </div>
  <div className="motion">
  <div className="motionrow"><div className="read"><span>Desk height</span><b>{mm(desk.height)}</b></div>
@@ -151,10 +160,10 @@ function App(){
  </div>
  {hasArm&&<div className="motionrow arm"><div className="read"><span>Arm angle</span><b>{desk.angle}°</b></div>
  <input type="range" aria-label="Arm angle" min="-60" max="60" value={desk.angle} onChange={e=>slide('angle',+e.target.value)} onPointerUp={stop} onKeyUp={stop}/><button title="Reset angle" onClick={()=>edit({...p,desk:{...desk,angle:0}})}><RotateCcw/>Reset</button></div>}
- </div></main>
- {right&&<Inspector {...props} connect={connect}/>}
+ </div></>}</main>
+ {right&&<Inspector {...props} connect={connect}/>}</>}
  </div>
- <footer className="status">{issue?<button onClick={()=>{pick(issue.id);showRight(true)}}><TriangleAlert/>{issue.id} · {issue.m.currentStatus==='short'?'Short by '+mm(issue.m.current-issue.length!):'Too short at full travel'}</button>:<span>Patch</span>}<div className="grow"/><span className="hint">Drag to move　·　Scroll to zoom</span><span>{p.devices.length+1} items　 {p.cables.length} cables　 mm</span></footer>
+ <footer className="status">{issue?<button onClick={()=>{pick(issue.id);showRight(true);if(mode==='Blueprint')page('Workspace')}}><TriangleAlert/>{issue.id} · {issue.m.currentStatus==='short'?'Short by '+mm(issue.m.current-issue.length!):'Too short at full travel'}</button>:<span>Patch</span>}<div className="grow"/><span className="hint">{mode==='Blueprint'?'Print at actual size':'Drag to move　·　Scroll to zoom'}</span><span>{p.devices.length+1} items　 {p.cables.length} cables　 mm</span></footer>
  {dialog==='add'&&<Add p={p} close={close} signedIn={user} add={devices=>{edit({...p,devices:[...p.devices,...devices]});pick(devices[0].id);close()}}/>}
  {dialog==='connect'&&<Connect p={p} from={start} to={end} close={close} done={c=>{edit({...p,cables:[...p.cables,c]});pick(c.id);close()}}/>}
  {dialog==='files'&&<Modal title="Projects" close={close}><Field label="Project name" value={p.name} commit={name=>edit({...p,name})}/>
@@ -162,7 +171,7 @@ function App(){
  <h3>Saved projects</h3>{user?files.length?files.map(f=><button className="entry" key={f.id} onClick={()=>run(async()=>{const item=await request('/api/projects/'+f.id);load(item.project,item)})}><FolderOpen/><span>{f.name}</span><i>REV {f.revision}</i></button>):<p>No saved projects yet.</p>:<button className="dark" onClick={()=>open('signin')}>Sign in to open saved desks</button>}</Modal>}
  {dialog==='signin'&&<Modal title="Save your desk" close={close}><p>Sign in through North Star Accounts to save and reopen private projects. Your current setup will follow you through sign-in.</p>
  {location.hostname.endsWith('.workers.dev')?<a href="https://patch.northstarsoftware.com/">Open the sign-in site with a fresh sample</a>:<button className="primary wide" onClick={login}>Continue to North Star Accounts</button>}</Modal>}
- {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
+ {dialog==='account'&&<Modal title="Your account" close={close}><button className="outline wide" onClick={projects}>Open projects</button><button className="wide" onClick={()=>{if(dirty&&!confirm('Sign out and discard unsaved edits?'))return;run(async()=>{await request('/auth/logout','POST');sign(false);returned(false);setSaved(undefined);list([]);past.current=[];future.current=[];origin.current=example();set(origin.current);select('C01');close();tell('Signed out')})}}><LogOut/>Sign out</button></Modal>}
  {note&&<button className="toast" onClick={()=>tell('')}>{note}<X/></button>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
