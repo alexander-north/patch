@@ -43,7 +43,7 @@ import { Divider, Visibility } from './Panels'
 import { constrained, pasteDevice, removeItem } from './editing'
 import type { Device } from './model'
 import { measure } from './geometry'
-import { Glyph, Field, Modal, mm, statuses } from './ui'
+import { Glyph, Field, Modal, mm, ReachSummary } from './ui'
 import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
@@ -824,12 +824,10 @@ function App() {
                           >
                             <i>{c.id}</i>
                             <span>{c.name}</span>
-                            <em
-                              className={'dot ' + c.m.currentStatus}
-                              title={statuses[c.m.currentStatus]}
-                            >
-                              {c.m.currentStatus === 'fits' ? <Check /> : <TriangleAlert />}
+                            <em className={'dot ' + c.m.status} title="Full travel">
+                              {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
                             </em>
+                            <ReachSummary m={c.m} />
                           </button>
                         </Visibility>
                       ))}

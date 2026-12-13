@@ -122,17 +122,14 @@
   bottom: 12px;
   left: 12px;
   max-width: calc(100% - 125px);
-  height: 29px;
   box-sizing: border-box;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  overflow: hidden;
-  white-space: nowrap;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 8px;
   font:
     500 11px 'IBM Plex Mono',
     monospace;
-  padding: 0 8px;
+  padding: 5px 8px;
   border: 1px solid #d6d6cd;
   background: #fffefaed;
   border-radius: 6px;
@@ -142,30 +139,15 @@
 .pw-board .pw-reach b {
   color: #bc441c;
 }
-.pw-board .pw-reach span:last-child {
-  font:
-    600 11px 'Inter Variable',
-    Inter,
-    system-ui,
-    sans-serif;
-}
-.pw-board .pw-reach.pw-fits span:last-child {
-  color: #336149;
-}
-.pw-board .pw-reach.pw-tight span:last-child {
-  color: #8c570e;
-}
-.pw-board .pw-reach.pw-short span:last-child {
-  color: #ac341f;
-}
 .pw-board .pw-solid:not([data-id='desk']):hover {
   stroke: #b04924;
 }
 .pw-board .pw-cable:hover {
   stroke: #b04924;
 }
-@container (max-width: 285px) {
+@container (max-width: 320px) {
   .pw-board .pw-reach {
-    gap: 5px;
+    bottom: 48px;
+    max-width: calc(100% - 24px);
   }
 }
