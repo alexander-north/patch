@@ -104,6 +104,20 @@ const prefixes: Record<Kind, string> = {
   strip: 'B',
   tray: 'T',
 }
+export function copyEquipment(p: Project, devices: Device[]) {
+  if (devices.length + p.devices.length > 256) throw new Error('This project can hold 256 devices.')
+  return makeDevices(
+    p,
+    devices.map((d) => ({
+      name: d.name,
+      kind: d.kind,
+      existing: d,
+      count: 1,
+      measurements: ['', '', ''],
+    })),
+  )
+}
+
 export function makeDevices(p: Project, rows: ModelRow[]) {
   const batch: Device[] = []
   for (const row of rows) {
@@ -114,6 +128,7 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
       const device = structuredClone(template)
       device.id = nextId([...all, ...p.cables], prefixes[device.kind])
       device.name = row.name
+      delete device.angle
       device.parent = device.kind === 'tower' ? 'floor' : 'desk'
       if (row.source) device.sources = [row.source]
       if (row.source || row.measurements.some(Boolean) || template !== row.existing)

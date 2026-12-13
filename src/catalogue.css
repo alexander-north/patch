@@ -80,3 +80,23 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+.saved-list {
+  max-height: 212px;
+  overflow-y: auto;
+}
+.saved-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+  border-bottom: 1px solid #dfdfd8;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.saved-list label:hover {
+  background: #f1f1eb;
+}
+.saved-list input,
+.saved-list svg {
+  flex: none;
+}

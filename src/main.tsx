@@ -46,8 +46,7 @@ import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
 
-type Saved = { id: string; revision: number; project: Project; historical?: boolean }
-type FileRow = { id: string; revision: number; name: string; updatedAt: string }
+import { type FileRow, type Saved, ExpiredSession, request } from './projectApi'
 function defaultLayout(): NonNullable<Project['workspace']> {
   return {
     layout: 'columns',
@@ -76,18 +75,6 @@ function boot() {
       } catch {}
   }
   return example()
-}
-class ExpiredSession extends Error {}
-async function request<T = Saved>(path: string, method = 'GET', body?: unknown) {
-  const res = await fetch(path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  const data = (await res.json()) as T & { error?: string }
-  if (res.status === 401) throw new ExpiredSession()
-  if (!res.ok) throw Error(data.error || 'Could not complete the request.')
-  return data
 }
 const layouts = [
   ['single', Square, 'Single view'],

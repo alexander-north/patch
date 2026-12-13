@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { empty, example } from '../src/example'
-import { parseModels, makeDevices, suggestedSize, validMeasurements } from '../src/modelList'
+import {
+  copyEquipment,
+  parseModels,
+  makeDevices,
+  suggestedSize,
+  validMeasurements,
+} from '../src/modelList'
 import { projectSchema } from '../worker/project'
 
 test('review quantities, collapse repeats and place independent instances with stable ids', () => {
@@ -84,4 +90,29 @@ test('a pair of imported arms accepts two screens even in reverse list order', (
   assert.equal(added[1].parent, added[3].id)
   assert.equal(added[0].at[2], added[2].size[2])
   assert.ok(added[0].at[1] > 0)
+})
+test('reuse saved equipment with new placements and independent copies of confirmed data', () => {
+  const source = example()
+  const monitor = source.devices.find((d) => d.kind === 'monitor')!
+  const arm = source.devices.find((d) => d.kind === 'arm')!
+  arm.angle = 45
+  monitor.sources = ['https://www.dell.com/spec']
+  monitor.profile = 'Manual · v2'
+  monitor.ports[0].ratings = { powerW: 90 }
+  const original = structuredClone(source)
+  const target = empty()
+  const devices = copyEquipment(target, [monitor, arm, monitor])
+  assert.equal(devices[0].parent, devices[1].id)
+  assert.equal(devices[1].angle, undefined)
+  assert.equal(devices[2].parent, 'desk')
+  assert.notEqual(devices[0].id, devices[2].id)
+  assert.equal(devices[0].profile, monitor.profile)
+  assert.deepEqual(devices[0].sources, monitor.sources)
+  assert.deepEqual(devices[0].ports, monitor.ports)
+  assert.equal(projectSchema.safeParse({ ...target, devices }).success, true)
+  devices[0].ports[0].ratings!.powerW = 0
+  assert.equal(devices[2].ports[0].ratings!.powerW, 90)
+  assert.deepEqual(source, original)
+  assert.equal(target.cables.length, 0)
+  assert.throws(() => copyEquipment(target, Array(257).fill(monitor)))
 })

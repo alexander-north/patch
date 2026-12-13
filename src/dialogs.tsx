@@ -1,9 +1,10 @@
-import { attachment } from './anchors'
+import SavedEquipment from './SavedEquipment'
+import { makeDevices } from './modelList'
 import Catalogue from './Catalogue'
 import { useState } from 'react'
 import { MoveRight } from 'lucide-react'
 import { analyze, resolveEnd } from './analysis'
-import type { Device, End, Kind, Project, Vec, Cable } from './model'
+import type { Device, End, Kind, Project, Cable } from './model'
 import { cable, kinds, nextId, stock } from './example'
 import { Modal, Glyph, endpoint } from './ui'
 export function Add({
@@ -18,40 +19,31 @@ export function Add({
   signedIn: boolean
 }) {
   function insert(kind: Kind) {
-    const id = nextId(p.devices, kind[0].toUpperCase())
     const n = p.devices.filter((d) => d.kind === kind).length
-    const arm = p.devices.find((x) => x.kind === 'arm' && !p.devices.some((d) => d.parent === x.id))
-    const at: Vec =
-      kind === 'tower'
-        ? [p.desk.width / 2 + 190 + n * 280, 0, 0]
-        : kind === 'tray'
-          ? [0, -p.desk.thickness - 95, -p.desk.depth * 0.35]
-          : kind === 'arm'
-            ? [n * 300, 0, -p.desk.depth / 2 + 85]
-            : kind === 'monitor' && arm
-              ? [0, 160, 230]
-              : [n * 130, 0, 0]
-    const d = stock(
-      kind,
-      id,
-      at,
-      kinds[kind] + (n ? ' ' + (n + 1) : ''),
-      kind === 'monitor' ? arm?.id : undefined,
+    const name = kinds[kind] + (n ? ' ' + (n + 1) : '')
+    add(
+      makeDevices(p, [
+        { name, kind, count: 1, existing: stock(kind, 'preview'), measurements: ['', '', ''] },
+      ]),
     )
-    if (arm && kind === 'monitor') d.at = attachment(p, d, arm.id)
-    add([d])
   }
   return (
     <Modal title="Add equipment" close={close}>
       <p>Place a generic shape, then edit its measurements and ports in the inspector.</p>
       <div className="tiles">
         {(Object.keys(kinds) as Kind[]).map((k) => (
-          <button className="outline" key={k} onClick={() => insert(k)}>
+          <button
+            className="outline"
+            key={k}
+            disabled={p.devices.length >= 256}
+            onClick={() => insert(k)}
+          >
             <Glyph kind={k} size={20} />
             {kinds[k]}
           </button>
         ))}
       </div>
+      {signedIn && <SavedEquipment p={p} add={add} />}
       <Catalogue p={p} signedIn={signedIn} add={add} />
     </Modal>
   )
