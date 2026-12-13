@@ -151,9 +151,7 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
                   stroke={graphite}
                   strokeWidth="1.2"
                 >
-                  <title>
-                    {item.name} • {port.name}
-                  </title>
+                  <title>{item.name + ' • ' + port.name}</title>
                 </rect>
               )
             }),
@@ -183,7 +181,9 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
                     className={!end ? 'pw-clip' : undefined}
                   >
                     <title>
-                      {cable.id} · {label ? label.device + ' / ' + label.port : clip.name + ' · drag to move'}
+                      {cable.id +
+                        ' · ' +
+                        (label ? label.device + ' / ' + label.port : clip.name + ' · drag to move')}
                     </title>
                     <circle r="8" fill="transparent" stroke="none" />
                     {end ? (
@@ -399,7 +399,7 @@ function Pane({
           const rect = e.currentTarget.getBoundingClientRect()
           zoom(Math.exp(-e.deltaY * 0.0015), [
             e.clientX - rect.left - width / 2,
-            e.clientY - rect.top - height / 2 - 9,
+            e.clientY - rect.top - height / 2 + camera.offsetY,
           ])
         }}
       >
