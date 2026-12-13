@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, useRef } from 'react'
+import { motion, reducedMotion } from './motion'
 import Blueprint from './Blueprint'
 import Schematic from './Schematic'
 import {
@@ -37,16 +38,18 @@ import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
 import type { End, Layout, Project, View } from './model'
+import { recoverDraft, rememberGuest, prepareLogin } from './drafts'
 import { example, empty } from './example'
 import { Home, Account } from './Home'
 import { Divider, Visibility } from './Panels'
-import { constrained, pasteDevice, removeItem } from './editing'
+import { constrained, copyTree, pasteDevice, removeItem } from './editing'
 import type { Device } from './model'
 import { measure } from './geometry'
 import { Glyph, Field, Modal, mm, ReachSummary } from './ui'
 import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
+import './motion.css'
 
 import { type FileRow, type Saved, ExpiredSession, request } from './projectApi'
 function defaultLayout(): NonNullable<Project['workspace']> {
@@ -65,16 +68,15 @@ function selection(p: Project, id: string) {
 const auth = new URLSearchParams(location.search).get('auth')
 let restoredDraft = false
 function boot() {
-  if (auth) {
-    history.replaceState({}, '', location.pathname)
-    const s = sessionStorage.getItem('patch-return')
-    sessionStorage.removeItem('patch-return')
-    if (s)
-      try {
-        const doc = JSON.parse(s) as Project
-        restoredDraft = true
-        return doc
-      } catch {}
+  if (auth) history.replaceState({}, '', location.pathname)
+  try {
+    const doc = recoverDraft(!!auth)
+    if (doc) {
+      restoredDraft = true
+      return doc
+    }
+  } catch {
+    /* Blocked storage must not prevent opening the planner. */
   }
   return example()
 }
@@ -90,18 +92,23 @@ function App() {
   const [userId, identify] = useState<string | null>(null)
   const user = !!userId
   const [ready, authenticated] = useState(import.meta.env.DEV)
-  const [home, browse] = useState(!restoredDraft && location.hash !== '#studio')
+  const [home, browse] = useState(restoredDraft ? !auth && !location.hash : location.hash !== '#studio')
+  const [guest, setGuest] = useState(import.meta.env.DEV)
   const [action, choose] = useState<{
     file?: FileRow
     kind: 'New project' | 'Duplicate' | 'Rename'
     name: string
   }>()
-  const copied = useRef<Device | undefined>(undefined)
+  const copied = useRef<Device[] | undefined>(undefined)
   const [busy, wait] = useState(false)
   const [files, list] = useState<FileRow[]>([])
   const [versions, historyRows] = useState<FileRow[]>([])
   const [note, tell] = useState(
-    auth && auth !== 'ok' ? 'Sign-in did not complete. Your previous session is unchanged.' : '',
+    auth && auth !== 'ok'
+      ? 'Sign-in did not complete. Your previous session is unchanged.'
+      : restoredDraft && !auth
+        ? 'Recovered the unsaved desk from this tab.'
+        : '',
   )
   const initial = p.workspace ?? defaultLayout()
   const [selected, select] = useState(selection(p, initial.selected)),
@@ -172,8 +179,10 @@ function App() {
       go(null)
       dst.current.push(origin.current)
       origin.current = last
-      set(last)
-      select(selection(last, selected))
+      motion(() => {
+        set(last)
+        select(selection(last, selected))
+      })
     }
   }
   function pick(id: string) {
@@ -210,6 +219,7 @@ function App() {
     request<{ user: { id: string } | null }>('/api/me')
       .then((d) => {
         identify(d.user?.id ?? null)
+        setGuest(!d.user)
         if (auth === 'ok')
           tell(
             d.user
@@ -227,6 +237,21 @@ function App() {
     const id = setTimeout(() => tell(''), 6500)
     return () => clearTimeout(id)
   }, [note])
+  // Keep guest edits only within this tab. Never put private saved projects
+  // or the draft of an expired account session in guest recovery.
+  const storageWarned = useRef(false)
+  useEffect(() => {
+    if (!ready || leaving.current) return
+    try {
+      if (!guest || user || saved || !dirty) rememberGuest(undefined)
+      else if (origin.current === p) rememberGuest(snapshot())
+    } catch {
+      if (dirty && guest && !storageWarned.current) {
+        storageWarned.current = true
+        tell('This tab cannot keep a recovery copy. Save before leaving.')
+      }
+    }
+  }, [ready, guest, user, saved, p, dirty, layout, views, xray, focus, selected])
   useEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => {
@@ -241,7 +266,7 @@ function App() {
     if (target === null) return
     const initial = p.desk.height,
       t0 = performance.now(),
-      duration = Math.max(150, Math.abs(initial - target) * 4)
+      duration = reducedMotion() ? 1 : Math.max(150, Math.abs(initial - target) * 4)
     let id = 0
     function step(now: number) {
       const u = Math.min(1, Math.max(0, (now - t0) / duration))
@@ -277,8 +302,15 @@ function App() {
       tell('Open patch.northstarsoftware.com to sign in.')
       return
     }
-    if (!home || dirty) sessionStorage.setItem('patch-return', JSON.stringify(snapshot()))
-    else sessionStorage.removeItem('patch-return')
+    try {
+      prepareLogin(!home || dirty ? snapshot() : undefined)
+    } catch {
+      if (dirty) {
+        open('')
+        tell('Sign-in paused. Allow browser storage first to preserve your desk.')
+        return
+      }
+    }
     leaving.current = true
     location.assign('/auth/login')
   }
@@ -296,6 +328,7 @@ function App() {
         { project: snapshot(), revision: previous?.revision },
       )
       setSaved({ ...data, project: p })
+      returned(false)
       open('')
       tell('Saved revision ' + data.revision)
     })
@@ -316,7 +349,7 @@ function App() {
     reading(true)
     request<{ projects: FileRow[] }>('/api/projects')
       .then(({ projects }) => {
-        if (current) list(projects)
+        if (current) motion(() => list(projects))
       })
       .catch((e) => {
         if (!current) return
@@ -387,6 +420,7 @@ function App() {
     if (dirty && !confirm('Sign out and discard unsaved edits?')) return
     run(async () => {
       await request('/auth/logout', 'POST')
+      setGuest(true)
       identify(null)
       copied.current = undefined
       returned(false)
@@ -417,20 +451,28 @@ function App() {
   const currentDevice = p.devices.find((d) => d.id === selected)
   function copySelection() {
     if (!currentDevice) return
-    copied.current = structuredClone(currentDevice)
-    tell('Copied ' + currentDevice.name + ' · Ctrl+V to paste')
+    copied.current = copyTree(p, currentDevice)
+    const children = copied.current.length - 1
+    tell(
+      'Copied ' +
+        currentDevice.name +
+        (children ? ' + ' + children + ' attached' : '') +
+        ' · Ctrl+V to paste',
+    )
   }
   function pasteSelection() {
     if (!copied.current) return
-    if (p.devices.length >= 256) {
+    if (p.devices.length + copied.current.length > 256) {
       tell('This project can hold 256 devices.')
       return
     }
     stop()
     const copy = pasteDevice(p, copied.current)
-    edit(copy.project)
-    select(copy.id)
-    tell('Pasted ' + copy.id)
+    motion(() => {
+      edit(copy.project)
+      select(copy.id)
+      tell('Pasted ' + copy.id + (copied.current!.length > 1 ? ' and attached equipment' : ''))
+    })
   }
   function removeSelection() {
     const next = removeItem(p, selected)
@@ -450,9 +492,11 @@ function App() {
       )
     )
       return
-    edit(next)
-    select('')
-    tell('Removed ' + selected + ' · Ctrl+Z to undo')
+    motion(() => {
+      edit(next)
+      select('')
+      tell('Removed ' + selected + ' · Ctrl+Z to undo')
+    })
   }
   shortcut.current = {
     save: () => save(),
@@ -628,10 +672,12 @@ function App() {
               className={'icon ' + (left ? 'active' : '')}
               disabled={mode === 'Blueprint'}
               title="Equipment panel"
-              onClick={() => {
-                showLeft(!left)
-                if (innerWidth < 980) showRight(false)
-              }}
+              onClick={() =>
+                motion(() => {
+                  showLeft(!left)
+                  if (innerWidth < 980) showRight(false)
+                })
+              }
             >
               <PanelLeft />
             </button>
@@ -647,7 +693,7 @@ function App() {
                   key={m}
                   title={m}
                   className={mode === m ? 'current' : ''}
-                  onClick={() => page(m)}
+                  onClick={() => motion(() => page(m))}
                 >
                   <Icon />
                   {m}
@@ -698,13 +744,15 @@ function App() {
                       key={l}
                       className={(focus !== null ? 'single' : layout) === l ? 'active' : ''}
                       title={t}
-                      onClick={() => {
-                        if (l === 'single') expand(focus ?? 0)
-                        else {
-                          split(l)
-                          expand(null)
-                        }
-                      }}
+                      onClick={() =>
+                        motion(() => {
+                          if (l === 'single') expand(focus ?? 0)
+                          else {
+                            split(l)
+                            expand(null)
+                          }
+                        })
+                      }
                     >
                       <I />
                     </button>
@@ -723,14 +771,17 @@ function App() {
               disabled={mode === 'Blueprint'}
               className={'icon ' + (right ? 'active' : '')}
               title="Inspector"
-              onClick={() => {
-                showRight(!right)
-                if (innerWidth < 980) showLeft(false)
-              }}
+              onClick={() =>
+                motion(() => {
+                  showRight(!right)
+                  if (innerWidth < 980) showLeft(false)
+                })
+              }
             >
               <PanelRight />
             </button>
           </div>
+
           <div className="body">
             {mode === 'Blueprint' || printing ? (
               <Blueprint
@@ -770,7 +821,7 @@ function App() {
                       <Visibility
                         name="Standing desk"
                         muted={hidden.includes('desk')}
-                        toggle={() => visibility('desk')}
+                        toggle={() => motion(() => visibility('desk'))}
                       >
                         <button
                           onClick={() => pick('desk')}
@@ -785,7 +836,7 @@ function App() {
                           key={d.id}
                           name={d.name}
                           muted={hidden.includes(d.id)}
-                          toggle={() => visibility(d.id)}
+                          toggle={() => motion(() => visibility(d.id))}
                         >
                           <button
                             className={'entry ' + (selected === d.id ? 'chosen' : '')}
@@ -816,7 +867,7 @@ function App() {
                           key={c.id}
                           name={c.id}
                           muted={hidden.includes(c.id)}
-                          toggle={() => visibility(c.id)}
+                          toggle={() => motion(() => visibility(c.id))}
                         >
                           <button
                             onClick={() => pick(c.id)}
@@ -839,6 +890,7 @@ function App() {
                     <Divider side="left" label="equipment panel" />
                   </aside>
                 )}
+
                 <main className="stage">
                   {mode === 'Schematic' ? (
                     <Schematic
@@ -859,17 +911,19 @@ function App() {
                           xray={xray}
                           layout={focus === null ? layout : 'single'}
                           views={focus === null ? views : [views[focus]]}
-                          onExpand={(i) => expand(focus === null ? i : null)}
+                          onExpand={(i) => motion(() => expand(focus === null ? i : null))}
                           onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
                         />
                       </div>
                     </>
                   )}
                 </main>
+
                 {right && <Inspector {...props} connect={connect} />}
               </>
             )}
           </div>
+
           <footer className="status">
             {issue ? (
               <button
@@ -938,11 +992,13 @@ function App() {
           p={p}
           close={close}
           signedIn={user}
-          add={(devices) => {
-            edit(constrained({ ...p, devices: [...p.devices, ...devices] }))
-            pick(devices[0].id)
-            close()
-          }}
+          add={(devices) =>
+            motion(() => {
+              edit(constrained({ ...p, devices: [...p.devices, ...devices] }))
+              pick(devices[0].id)
+              close()
+            })
+          }
         />
       )}
       {dialog === 'connect' && (
@@ -952,11 +1008,13 @@ function App() {
           from={start}
           to={end}
           close={close}
-          done={(c) => {
-            edit({ ...p, cables: [...p.cables, c] })
-            pick(c.id)
-            close()
-          }}
+          done={(c) =>
+            motion(() => {
+              edit({ ...p, cables: [...p.cables, c] })
+              pick(c.id)
+              close()
+            })
+          }
         />
       )}
       {dialog === 'files' && (

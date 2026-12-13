@@ -1,5 +1,6 @@
 import type { Anchor, Cable, Project, Vec, Device } from './model'
 import { route, world } from './geometry'
+import { limits } from './mounts'
 import { nextId } from './example'
 
 // Pure inverse of the translated and rotated attachment frame. Reparenting
@@ -19,8 +20,11 @@ export function reparent(p: Project, a: Anchor, parent: string): Anchor {
 }
 export function attachment(p: Project, d: Device, parent: string): Vec {
   const support = p.devices.find((x) => x.id === parent)
-  if (support?.kind === 'arm' && d.kind === 'monitor')
-    return [0, Math.round(support.size[1] * 0.85 - d.size[1] / 2), support.size[2]]
+  if (support?.kind === 'arm' && d.kind === 'monitor') {
+    const { min, max } = limits(support, d)
+    const y = support.pivot ?? Math.round(support.size[1] * 0.85)
+    return [0, Math.max(min, Math.min(max, y)) - d.size[1] / 2, support.size[2]]
+  }
   if (d.kind === 'tray' && parent === 'desk')
     return [0, -p.desk.thickness - d.size[1] - 20, -p.desk.depth / 2 + d.size[2] / 2 + 20]
   if (support) return [0, support.size[1], 0]

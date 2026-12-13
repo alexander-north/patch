@@ -1,4 +1,4 @@
-import type { Cable, End, Project } from './model'
+import type { Cable, End, Project, Device, Port } from './model'
 
 export function resolveEnd(project: Project, end: End) {
   const device = project.devices.find((d) => d.id === end.device)
@@ -80,23 +80,35 @@ export function analyze(project: Project, cable: Cable): Analysis {
 
 /** Explicit device-internal path in the direction of the host, independent of signal direction. */
 export type InternalLink = { device: string; downstream: string; upstream: string; hubStages?: number }
-// These two v1 templates explicitly route USB sockets p2/p3 to p1.
-// Editing the family or direction invalidates that template path.
+export const usbSocket = (p: Port) => /USB/.test(family(p.connector) ?? '')
+export const forwardingDevice = (d: Device) => d.kind === 'hub' || d.kind === 'dock'
+export function internalPath(d: Device, port: Port): InternalLink | undefined {
+  if (!forwardingDevice(d) || !usbSocket(port) || port.role === 'in') return
+  const explicit = port.forwardsTo
+  if (explicit === null) return
+  if (explicit) {
+    const host = d.ports.find((s) => s.id === explicit.port)
+    if (!host || host === port || !usbSocket(host) || host.role === 'out') return
+    return { device: d.id, downstream: port.id, upstream: host.id, hubStages: explicit.hubStages }
+  }
+  // Only the supplied v1 USB template defines a default upstream path.
+  const template = d.kind === 'hub' ? 'Generic USB hub v1' : 'Generic Dock v1'
+  if (
+    d.profile === template &&
+    ['p2', 'p3'].includes(port.id) &&
+    family(port.connector) === 'USBA' &&
+    port.role === 'out' &&
+    d.ports.some((p) => p.id === 'p1' && family(p.connector) === 'USBC' && p.role === 'in')
+  )
+    return { device: d.id, downstream: port.id, upstream: 'p1' }
+}
 export function stockLinks(project: Project): InternalLink[] {
   const links: InternalLink[] = []
-  for (const d of project.devices) {
-    if (!(
-      (d.kind === 'hub' && d.profile === 'Generic USB hub v1') ||
-      (d.kind === 'dock' && d.profile === 'Generic Dock v1')
-    ))
-      continue
-    if (!d.ports.some((p) => p.id === 'p1' && family(p.connector) === 'USBC' && p.role === 'in'))
-      continue
-    for (const p of d.ports) {
-      if (['p2', 'p3'].includes(p.id) && family(p.connector) === 'USBA' && p.role === 'out')
-        links.push({ device: d.id, downstream: p.id, upstream: 'p1' })
+  for (const d of project.devices)
+    for (const port of d.ports) {
+      const route = internalPath(d, port)
+      if (route) links.push(route)
     }
-  }
   return links
 }
 

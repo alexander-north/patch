@@ -1,4 +1,4 @@
-import { angleFor, atWorst, poseLabel } from './arms'
+import { angleFor, atWorst, poseLabel, swivels } from './arms'
 import type { ReactNode } from 'react'
 import type { Cable, End, Project } from './model'
 import { ANGLE_STEP, measure } from './geometry'
@@ -6,7 +6,6 @@ import type { Measurement, Reach } from './geometry'
 import { analyze, resolveEnd } from './analysis'
 import { compareRatings, hasValues, verdictText } from './capabilities'
 import { RouteFigure } from './RouteFigure'
-import './schedule.css'
 
 export type ScheduleSheet = 'schedule' | 'routing' | 'labels'
 export type ScheduleProps = {
@@ -134,7 +133,7 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
         <span>
           Now {number(p.desk.height)} mm ·{' '}
           {p.devices
-            .filter((d) => d.kind === 'arm')
+            .filter(swivels)
             .map((d) => d.id + ' ' + angleFor(p, d.id) + '°')
             .join(' · ')}
         </span>
@@ -233,7 +232,7 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
         </p>
         <p>
           <strong>Estimate.</strong> Lengths follow the chosen bend style between points. Desk travel
-          limits and arm rotation from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. For
+          limits and swivel rotation from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. For
           three or more linked arms, only a subset of combinations is checked. Verify clearance and bends
           on site.
         </p>
@@ -252,7 +251,7 @@ function movement(p: Project, parent: string) {
   while (parent !== 'desk' && parent !== 'floor') {
     const d = p.devices.find((item) => item.id === parent)
     if (!d || seen.has(parent)) return 'Unknown'
-    if (d.kind === 'arm') return 'Arm'
+    if (swivels(d)) return d.kind === 'arm' ? 'Arm' : 'Stand'
     seen.add(parent)
     parent = d.parent
   }
@@ -356,8 +355,8 @@ export default function Schedule(props: ScheduleProps) {
           {sheet === 'routing' && (
             <>
               <p className="ps-guide">
-                X-ray at the longest sampled pose. Follow numbered points in order. Arm points rotate
-                with the joint. Offsets are relative to each owner.
+                X-ray at the longest sampled pose. Follow numbered points in order. Arm and stand points
+                rotate with their joint. Offsets are relative to each owner.
               </p>
               {rows.map((row) => (
                 <RouteCard key={row.c.id} row={row} {...props} />

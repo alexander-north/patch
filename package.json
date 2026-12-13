@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/notices.mjs",
     "test": "tsx --test tests/*.test.ts",
     "preview": "wrangler dev",
+    "check:worker": "wrangler deploy --dry-run",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

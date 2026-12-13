@@ -13,16 +13,20 @@ import type { Anchor, Cable, Device, Port, Vec } from './model'
 import { Divider } from './Panels'
 import { constrained, removeItem } from './editing'
 import { resized } from './snapping'
+import { DisplayMount, ArmMount } from './MountControls'
+import { slide, pivot, mounted, canMount, support } from './mounts'
 import { placeDevice } from './placement'
+import { motion } from './motion'
 import { useState } from 'react'
 import { attachment, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
-import { angleFor, setAngle, atWorst, poseLabel } from './arms'
+import { atWorst, poseLabel } from './arms'
 import { CableRatings, PortRatings } from './Ratings'
 import { analyze } from './analysis'
 import { measure } from './geometry'
 import { Field, Glyph, Parent, Vector, metres, mm, statuses, type Editor } from './ui'
 import { EndpointPicker } from './EndpointPicker'
+import { Forwarding } from './Forwarding'
 import { AddPort, PortOptions } from './PortEditor'
 const axes = ['Width', 'Height', 'Depth']
 export function Inspector({
@@ -207,6 +211,10 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             commit={(s) => update({ slack: +s })}
           />
         </div>
+        {/* Keep the action above conditional results so blur cannot move it out from under the pointer. */}
+        <button className="outline wide" onClick={() => edit(atWorst(p, m))}>
+          Show worst pose
+        </button>
         <div className={'reach ' + m.currentStatus}>
           <div className="row">
             <b>
@@ -257,14 +265,13 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <b>{mm(Math.abs(m.margin))}</b>
           </div>
         )}
-        <button className="outline wide" onClick={() => edit(atWorst(p, m))}>
-          Show worst pose
-        </button>
       </section>
       <Divider label="length checks" />
       <section>
         <div className="row">
-          <h3>Route · {c.anchors.length} anchors</h3>
+          <h3>
+            Route · {c.anchors.length} {c.anchors.length === 1 ? 'anchor' : 'anchors'}
+          </h3>
           <button title="Add clip" disabled={c.anchors.length >= 128} onClick={() => add(true)}>
             <Plus />
             Clip
@@ -276,8 +283,10 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             c={c}
             close={() => add(false)}
             save={(next) => {
-              update(next)
-              add(false)
+              motion(() => {
+                update(next)
+                add(false)
+              })
             }}
           />
         )}
@@ -295,19 +304,19 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <Vector value={a.at} commit={(at) => anchor(a, { at })} />
             <div className="row">
               <span>Offset · mm</span>
-              <button disabled={!i} title="Move earlier" onClick={() => swap(i, i - 1)}>
+              <button disabled={!i} title="Move earlier" onClick={() => motion(() => swap(i, i - 1))}>
                 <ArrowUp />
               </button>
               <button
                 disabled={i === c.anchors.length - 1}
                 title="Move later"
-                onClick={() => swap(i, i + 1)}
+                onClick={() => motion(() => swap(i, i + 1))}
               >
                 <ArrowDown />
               </button>
               <button
                 title="Remove clip"
-                onClick={() => update({ anchors: c.anchors.filter((x) => x !== a) })}
+                onClick={() => motion(() => update({ anchors: c.anchors.filter((x) => x !== a) }))}
               >
                 <X />
               </button>
@@ -329,8 +338,10 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
         <button
           className="danger wide"
           onClick={() => {
-            edit(removeItem(p, c.id))
-            select('')
+            motion(() => {
+              edit(removeItem(p, c.id))
+              select('')
+            })
           }}
         >
           <Unplug />
@@ -352,10 +363,32 @@ function DevicePanel({
   const latest = d.ports.find((port) => port.id === added)
   const update = (data: Partial<Device>) => {
     const q = { ...p, devices: p.devices.map((x) => (x === d ? { ...d, ...data } : x)) }
+    if (data.size && d.kind === 'monitor') {
+      const arm = p.devices.find((a) => a.id === d.parent && a.kind === 'arm')
+      const screen = q.devices.find((a) => a.id === d.id)!
+      if (arm && !canMount(p, arm, screen)) return
+      edit(support(p, screen, arm))
+      return
+    }
+    if (data.size && d.kind === 'arm') {
+      const positioned = placeDevice(q, d.id, d.at)
+      const arm = positioned.devices.find((a) => a.id === d.id)!
+      const screen = mounted(p, d)
+      if (screen && !canMount(positioned, arm, screen)) return
+      edit(slide(positioned, arm, pivot(p, d)))
+      return
+    }
     edit(data.at || data.size || data.parent ? placeDevice(q, d.id, data.at ?? d.at) : q)
   }
   const port = (s: Port, data: Partial<Port>) =>
     update({ ports: d.ports.map((x) => (x === s ? { ...s, ...data } : x)) })
+  const parentArm = p.devices.find((a) => a.kind === 'arm' && a.id === d.parent)
+  const display = d.kind === 'arm' ? mounted(p, d) : undefined
+  const heightRange: [number, number] | undefined = display
+    ? [Math.ceil((display.size[1] / 2 + 6) / 0.91), 100000]
+    : d.kind === 'monitor' && parentArm
+      ? [1, Math.floor((parentArm.size[1] * 0.91 - 6) * 2)]
+      : undefined
   const bound =
     p.devices.some((x) => x.parent === d.id) ||
     p.cables.some(
@@ -365,27 +398,26 @@ function DevicePanel({
     <>
       <section>
         <Field label="Name" value={d.name} commit={(name) => update({ name })} />
-        <Parent
-          p={p}
-          parent={d.parent}
-          exclude={d}
-          change={(parent) => update({ parent, at: attachment(p, d, parent) })}
-        />
-        <h3>Local position · mm</h3>
-        <Vector value={d.at} commit={(at) => update({ at })} />
-        {d.kind === 'arm' && (
-          <Field
-            label="Arm rotation"
-            unit="°"
-            min={-60}
-            max={60}
-            value={angleFor(p, d.id)}
-            commit={(s) => edit(setAngle(p, d.id, +s))}
-          />
+        {d.kind === 'monitor' ? (
+          <DisplayMount {...{ p, d, edit, select }} />
+        ) : d.kind === 'arm' ? (
+          <ArmMount {...{ p, d, edit, select }} />
+        ) : (
+          <>
+            <Parent
+              p={p}
+              parent={d.parent}
+              exclude={d}
+              change={(parent) => update({ parent, at: attachment(p, d, parent) })}
+            />
+            <h3>Local position · mm</h3>
+            <Vector value={d.at} commit={(at) => update({ at })} />
+          </>
         )}
         <h3>Dimensions · mm</h3>
         <Vector
           min={1}
+          heightRange={heightRange}
           value={d.size}
           labels={axes}
           commit={(size) =>
@@ -398,6 +430,14 @@ function DevicePanel({
             })
           }
         />
+        {heightRange && (
+          <p>
+            {display
+              ? 'Minimum shaft height ' + heightRange[0]
+              : 'Maximum mounted height ' + heightRange[1]}{' '}
+            mm for desktop clearance.
+          </p>
+        )}
         <p>{d.profile} · Approximate shape and ports. Verify measurements before buying.</p>
         {d.sources?.map((s, i) => (
           <a href={s} key={i} target="_blank" rel="noreferrer">
@@ -419,9 +459,11 @@ function DevicePanel({
             device={d}
             close={() => add(false)}
             save={(s) => {
-              update({ ports: [...d.ports, s] })
-              notice(s.id)
-              add(false)
+              motion(() => {
+                update({ ports: [...d.ports, s] })
+                notice(s.id)
+                add(false)
+              })
             }}
           />
         )}
@@ -447,6 +489,7 @@ function DevicePanel({
               <Field label="Label" value={s.name} commit={(name) => port(s, { name })} />
               <PortOptions port={s} update={(change) => port(s, change)} />
               <Vector value={s.at} commit={(at) => port(s, { at })} />
+              <Forwarding device={d} port={s} update={(change) => port(s, change)} />
               <PortRatings port={s} update={(change) => port(s, change)} />
               {links.length ? (
                 links.map((c) => (
@@ -463,7 +506,15 @@ function DevicePanel({
                   </button>
                   <button
                     title="Remove port"
-                    onClick={() => update({ ports: d.ports.filter((x) => x !== s) })}
+                    onClick={() =>
+                      motion(() =>
+                        update({
+                          ports: d.ports
+                            .filter((x) => x !== s)
+                            .map((x) => (x.forwardsTo?.port === s.id ? { ...x, forwardsTo: null } : x)),
+                        }),
+                      )
+                    }
                   >
                     <Trash2 />
                   </button>
@@ -481,8 +532,10 @@ function DevicePanel({
           <button
             className="danger"
             onClick={() => {
-              edit(removeItem(p, d.id))
-              select('')
+              motion(() => {
+                edit(removeItem(p, d.id))
+                select('')
+              })
             }}
           >
             <Trash2 />

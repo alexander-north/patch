@@ -1,4 +1,5 @@
 import type { Project, Vec, Desk, Device } from './model'
+import { onStand, snapDisplay, support, slide } from './mounts'
 import { world } from './geometry'
 
 export function armBase(width: number): [number, number] {
@@ -130,7 +131,14 @@ function clamp(x: number, max: number) {
 export function placeDevice(p: Project, id: string, position: Vec, snap = false): Project {
   const device = p.devices.find((d) => d.id === id)
   if (!device || !position.every(Number.isFinite)) return p
+  if (device.kind === 'monitor') {
+    const arm = p.devices.find((a) => a.id === device.parent && a.kind === 'arm')
+    if (arm) return slide(p, arm, position[1] + device.size[1] / 2)
+    const next = onStand(p, device, position)
+    return { ...p, devices: p.devices.map((d) => (d === device ? next : d)) }
+  }
   let at: Vec = [...position]
+  if (device.kind === 'arm' && device.parent === 'desk') at[1] = 0
   if (device.parent === 'desk') {
     const [w, d] = device.kind === 'arm' ? armBase(device.size[0]) : [device.size[0], device.size[2]]
     at[0] = clamp(at[0], (p.desk.width - w) / 2)
@@ -139,7 +147,13 @@ export function placeDevice(p: Project, id: string, position: Vec, snap = false)
   if (device.parent === 'floor' && device.kind === 'tower') at = towerPlacement(p, device, at, snap)
   return { ...p, devices: p.devices.map((d) => (d === device ? { ...d, at } : d)) }
 }
-export function moved(p: Project, id: string, clip: number | undefined, delta: Vec): Project {
+export function moved(
+  p: Project,
+  id: string,
+  clip: number | undefined,
+  delta: Vec,
+  hidden: string[] = [],
+): Project {
   function offset(parent: string, at: Vec): Vec {
     const d = localDelta(p, parent, delta)
     // Do not round an untouched offset, including fractional support heights.
@@ -162,5 +176,9 @@ export function moved(p: Project, id: string, clip: number | undefined, delta: V
   const mount = p.devices.find((d) => d.id === device.parent && d.kind === 'arm') ?? device
   const at = offset(mount.parent, mount.at)
   at[1] = mount.at[1]
+  if (device.kind === 'monitor' && device.parent === 'desk') {
+    const arm = snapDisplay(p, device, at, hidden)
+    if (arm) return support(p, device, arm)
+  }
   return placeDevice(p, mount.id, at, true)
 }

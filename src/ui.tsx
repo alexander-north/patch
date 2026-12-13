@@ -125,11 +125,13 @@ export function Vector({
   commit,
   labels = ['X', 'Y', 'Z'],
   min,
+  heightRange,
 }: {
   value: Vec
   commit: (v: Vec) => void
   labels?: string[]
   min?: number
+  heightRange?: [number, number]
 }) {
   return (
     <div className="vector">
@@ -138,7 +140,8 @@ export function Vector({
           key={i}
           label={labels[i]}
           value={Math.round(v * 10) / 10}
-          min={min}
+          min={i === 1 && heightRange ? heightRange[0] : min}
+          max={i === 1 && heightRange ? heightRange[1] : undefined}
           commit={(s) => {
             const n: Vec = [...value]
             n[i] = +s

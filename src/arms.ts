@@ -23,23 +23,22 @@ export function armFor(p: Project, selected: string): Device | undefined {
   return ancestor(selected) ?? p.devices.find((d) => d.kind === 'arm')
 }
 
+export const swivels = (d: Device) => d.kind === 'arm' || (d.kind === 'monitor' && d.parent === 'desk')
+
 /** Version 1 originally stored one angle shared by every arm. */
 export function angleFor(p: Project, armId: string): number {
   const primary = p.devices.find((d) => d.kind === 'arm')
+  const display = p.devices.find((d) => d.id === armId && d.kind === 'monitor')
+  if (display) return display.angle ?? 0
   if (armId === primary?.id) return p.desk.angle
   return p.devices.find((d) => d.id === armId && d.kind === 'arm')?.angle ?? p.desk.angle
 }
 
 export function setAngle(p: Project, armId: string, degrees: number): Project {
   const primary = p.devices.find((d) => d.kind === 'arm')
-  if (
-    !primary ||
-    !Number.isFinite(degrees) ||
-    !p.devices.some((d) => d.id === armId && d.kind === 'arm')
-  )
-    return p
+  if (!Number.isFinite(degrees) || !p.devices.some((d) => d.id === armId && swivels(d))) return p
   const angle = Math.max(-60, Math.min(60, degrees))
-  if (armId !== primary.id) {
+  if (armId !== primary?.id) {
     return { ...p, devices: p.devices.map((d) => (d.id === armId ? { ...d, angle } : d)) }
   }
   // Preserve the old pose of all secondary arms when editing a legacy document.
@@ -61,10 +60,10 @@ export function atWorst(p: Project, m: Measurement): Project {
 }
 
 export function poseLabel(p: Project, m: Measurement): string {
-  const arms = p.devices.filter((d) => d.kind === 'arm')
+  const arms = p.devices.filter(swivels)
   const format = (degrees: number) => String(degrees).replace('-', '−') + '°'
   if (arms.length === 0) return 'No arm'
-  if (arms.length === 1) return format(m.angle)
+  if (arms.length === 1 && arms[0].kind === 'arm') return format(m.angle)
   const poses = m.angles
   if (!poses || Object.keys(poses).length === 0) return 'No arm effect'
   return arms

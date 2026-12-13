@@ -20,10 +20,17 @@ const end = z.strictObject({ device: id, port: id })
 const ratings = z.strictObject({
   dataGbps: z.number().nonnegative().max(1e6).optional(),
   powerW: z.number().nonnegative().max(1e6).optional(),
+  refreshHz: z.number().positive().max(1e6).optional(),
+  depthBpc: z.number().int().positive().max(128).optional(),
+  compression: z.string().max(128).optional(),
   mode: z.string().max(128).optional(),
   displayNote: z.string().max(128).optional(),
 })
 const port = z.strictObject({
+  forwardsTo: z
+    .strictObject({ port: id, hubStages: z.number().int().min(0).max(128).optional() })
+    .nullable()
+    .optional(),
   ratings: ratings.optional(),
   id,
   name: label,
@@ -32,6 +39,7 @@ const port = z.strictObject({
   at,
 })
 const device = z.strictObject({
+  pivot: z.number().min(0).max(100000).optional(),
   angle: z.number().min(-60).max(60).optional(),
   ...attachment,
   kind: z.enum([
@@ -92,6 +100,17 @@ function coherent(doc: Project) {
   }
   for (const d of doc.devices) {
     if (used.has(d.id) || !parentExists(d.parent) || !unique(d.ports)) return false
+    for (const port of d.ports) {
+      const link = port.forwardsTo
+      if (!link) continue
+      if (
+        !['hub', 'dock'].includes(d.kind) ||
+        link.port === port.id ||
+        !d.ports.some((u) => u.id === link.port) ||
+        (d.kind === 'hub' && link.hubStages === 0)
+      )
+        return false
+    }
     used.add(d.id)
     let ancestor = devices.get(d.parent)
     for (let depth = 0; ancestor; depth++) {

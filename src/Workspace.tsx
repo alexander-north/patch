@@ -1,3 +1,4 @@
+import { motion } from './motion'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
@@ -416,7 +417,10 @@ function Pane({
       start.result = pullDesk(start.initial, start.camera, dy)
     } else {
       const delta = start.camera.delta(dx, dy, start.clip != null)
-      start.result = moved(start.initial, start.id, start.clip, delta)
+      start.result = moved(start.initial, start.id, start.clip, delta, hidden)
+      const screen = start.result.devices.find((d) => d.id === start.id && d.kind === 'monitor')
+      if (screen && start.initial.devices.find((d) => d.id === start.id)?.parent === 'desk')
+        hint(screen.parent === 'desk' ? undefined : 'Snap to ' + screen.parent)
       if (start.clip != null) {
         const wire = start.result.cables.find((c) => c.id === start.id)!
         const rect = e.currentTarget.getBoundingClientRect()
@@ -473,7 +477,9 @@ function Pane({
             e.clientY - rect.top,
           ])
           if (next !== cable)
-            onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) })
+            motion(() =>
+              onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) }),
+            )
         }}
         onPointerMove={move}
         onPointerUp={finish}
@@ -496,8 +502,11 @@ function Pane({
         aria-label={'View ' + (index + 1)}
         value={view}
         onChange={(e) => {
-          setState(initialCamera)
-          onView(index, e.target.value as View)
+          const next = e.target.value as View
+          motion(() => {
+            setState(initialCamera)
+            onView(index, next)
+          })
         }}
       >
         {views.map((value) => (
@@ -532,20 +541,22 @@ function Pane({
         </div>
       )}
       <div className="pw-zoom">
-        <button aria-label="Zoom out" title="Zoom out" onClick={() => zoom(0.8)}>
+        <button aria-label="Zoom out" title="Zoom out" onClick={() => motion(() => zoom(0.8))}>
           <Minus size={14} />
         </button>
         <button
           aria-label="Fit view"
           title="Fit view"
           onClick={() => {
-            refit(project)
-            setState(initialCamera)
+            motion(() => {
+              refit(project)
+              setState(initialCamera)
+            })
           }}
         >
           <Scan size={14} />
         </button>
-        <button aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}>
+        <button aria-label="Zoom in" title="Zoom in" onClick={() => motion(() => zoom(1.25))}>
           <Plus size={14} />
         </button>
       </div>
