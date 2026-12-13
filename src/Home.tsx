@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { motion } from './motion'
+import { ViewTransition, memo, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Clock3,
@@ -270,34 +271,38 @@ function Gallery({ home }: { home: HomeProps }) {
     <>
       <div className="desk-gallery">
         {files.slice(0, limit).map((file) => (
-          <article key={file.id + '-' + file.revision}>
-            <button className="desk-card" onClick={() => home.openProject(file)}>
-              <Thumbnail file={file} enqueue={enqueue} />
-              <span className="desk-caption">
-                <b title={file.name}>{file.name}</b>
-                <small>
-                  {date.format(new Date(file.updatedAt))} · Rev {file.revision}
-                </small>
-              </span>
-            </button>
-            <CardActions home={home} file={file} />
-          </article>
+          <ViewTransition key={file.id} enter="appear" exit="disappear">
+            <article>
+              <button className="desk-card" onClick={() => home.openProject(file)}>
+                <Thumbnail file={file} enqueue={enqueue} />
+                <span className="desk-caption">
+                  <b title={file.name}>{file.name}</b>
+                  <small>
+                    {date.format(new Date(file.updatedAt))} · Rev {file.revision}
+                  </small>
+                </span>
+              </button>
+              <CardActions home={home} file={file} />
+            </article>
+          </ViewTransition>
         ))}
-        <article>
-          <button className="desk-card studio-sample" onClick={home.sample}>
-            <span className="desk-preview">
-              <Drawing project={sampleProject} />
-            </span>
-            <span className="desk-caption">
-              <b>{sampleProject.name}</b>
-              <small>Start from example</small>
-            </span>
-            <ArrowUpRight />
-          </button>
-        </article>
+        <ViewTransition>
+          <article>
+            <button className="desk-card studio-sample" onClick={home.sample}>
+              <span className="desk-preview">
+                <Drawing project={sampleProject} />
+              </span>
+              <span className="desk-caption">
+                <b>{sampleProject.name}</b>
+                <small>Start from example</small>
+              </span>
+              <ArrowUpRight />
+            </button>
+          </article>
+        </ViewTransition>
       </div>
       {files.length > limit && (
-        <button className="outline desk-more" onClick={() => setLimit(limit + 12)}>
+        <button className="outline desk-more" onClick={() => motion(() => setLimit(limit + 12))}>
           Load more projects
         </button>
       )}

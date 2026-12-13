@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, ViewTransition } from 'react'
+import { motion, reducedMotion } from './motion'
 import Blueprint from './Blueprint'
 import Schematic from './Schematic'
 import {
@@ -47,6 +48,7 @@ import { Glyph, Field, Modal, mm, ReachSummary } from './ui'
 import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
+import './motion.css'
 
 import { type FileRow, type Saved, ExpiredSession, request } from './projectApi'
 function defaultLayout(): NonNullable<Project['workspace']> {
@@ -172,8 +174,10 @@ function App() {
       go(null)
       dst.current.push(origin.current)
       origin.current = last
-      set(last)
-      select(selection(last, selected))
+      motion(() => {
+        set(last)
+        select(selection(last, selected))
+      })
     }
   }
   function pick(id: string) {
@@ -241,7 +245,7 @@ function App() {
     if (target === null) return
     const initial = p.desk.height,
       t0 = performance.now(),
-      duration = Math.max(150, Math.abs(initial - target) * 4)
+      duration = reducedMotion() ? 1 : Math.max(150, Math.abs(initial - target) * 4)
     let id = 0
     function step(now: number) {
       const u = Math.min(1, Math.max(0, (now - t0) / duration))
@@ -316,7 +320,7 @@ function App() {
     reading(true)
     request<{ projects: FileRow[] }>('/api/projects')
       .then(({ projects }) => {
-        if (current) list(projects)
+        if (current) motion(() => list(projects))
       })
       .catch((e) => {
         if (!current) return
@@ -428,9 +432,11 @@ function App() {
     }
     stop()
     const copy = pasteDevice(p, copied.current)
-    edit(copy.project)
-    select(copy.id)
-    tell('Pasted ' + copy.id)
+    motion(() => {
+      edit(copy.project)
+      select(copy.id)
+      tell('Pasted ' + copy.id)
+    })
   }
   function removeSelection() {
     const next = removeItem(p, selected)
@@ -450,9 +456,11 @@ function App() {
       )
     )
       return
-    edit(next)
-    select('')
-    tell('Removed ' + selected + ' · Ctrl+Z to undo')
+    motion(() => {
+      edit(next)
+      select('')
+      tell('Removed ' + selected + ' · Ctrl+Z to undo')
+    })
   }
   shortcut.current = {
     save: () => save(),
@@ -628,10 +636,12 @@ function App() {
               className={'icon ' + (left ? 'active' : '')}
               disabled={mode === 'Blueprint'}
               title="Equipment panel"
-              onClick={() => {
-                showLeft(!left)
-                if (innerWidth < 980) showRight(false)
-              }}
+              onClick={() =>
+                motion(() => {
+                  showLeft(!left)
+                  if (innerWidth < 980) showRight(false)
+                })
+              }
             >
               <PanelLeft />
             </button>
@@ -647,7 +657,7 @@ function App() {
                   key={m}
                   title={m}
                   className={mode === m ? 'current' : ''}
-                  onClick={() => page(m)}
+                  onClick={() => motion(() => page(m))}
                 >
                   <Icon />
                   {m}
@@ -698,13 +708,15 @@ function App() {
                       key={l}
                       className={(focus !== null ? 'single' : layout) === l ? 'active' : ''}
                       title={t}
-                      onClick={() => {
-                        if (l === 'single') expand(focus ?? 0)
-                        else {
-                          split(l)
-                          expand(null)
-                        }
-                      }}
+                      onClick={() =>
+                        motion(() => {
+                          if (l === 'single') expand(focus ?? 0)
+                          else {
+                            split(l)
+                            expand(null)
+                          }
+                        })
+                      }
                     >
                       <I />
                     </button>
@@ -723,153 +735,165 @@ function App() {
               disabled={mode === 'Blueprint'}
               className={'icon ' + (right ? 'active' : '')}
               title="Inspector"
-              onClick={() => {
-                showRight(!right)
-                if (innerWidth < 980) showLeft(false)
-              }}
+              onClick={() =>
+                motion(() => {
+                  showRight(!right)
+                  if (innerWidth < 980) showLeft(false)
+                })
+              }
             >
               <PanelRight />
             </button>
           </div>
-          <div className="body">
-            {mode === 'Blueprint' || printing ? (
-              <Blueprint
-                p={p}
-                selected={selected}
-                select={select}
-                revision={dirty ? undefined : saved?.revision}
-                initial={
-                  focus !== null
-                    ? [views[focus]]
-                    : views.slice(0, layout === 'grid' ? 4 : layout === 'single' ? 1 : 2)
-                }
-              />
-            ) : (
-              <>
-                {left && (
-                  <aside className="library panel">
-                    <div className="paneltitle">
-                      Equipment
-                      <div className="edit-actions">
-                        {currentDevice && (
-                          <button title="Copy device (Ctrl+C)" onClick={copySelection}>
-                            <Copy />
-                          </button>
-                        )}
-                        {copied.current && (
-                          <button title="Paste device (Ctrl+V)" onClick={pasteSelection}>
-                            <ClipboardPaste />
-                          </button>
-                        )}
-                        <button title="Add equipment" onClick={() => open('add')}>
-                          <Plus />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="panelbody devices">
-                      <Visibility
-                        name="Standing desk"
-                        muted={hidden.includes('desk')}
-                        toggle={() => visibility('desk')}
-                      >
-                        <button
-                          onClick={() => pick('desk')}
-                          className={'entry ' + (selected === 'desk' ? 'chosen' : '')}
-                        >
-                          <Glyph kind="desk" />
-                          <span>Standing desk</span>
-                        </button>
-                      </Visibility>
-                      {[...p.devices].sort(hiddenLast).map((d) => (
-                        <Visibility
-                          key={d.id}
-                          name={d.name}
-                          muted={hidden.includes(d.id)}
-                          toggle={() => visibility(d.id)}
-                        >
-                          <button
-                            className={'entry ' + (selected === d.id ? 'chosen' : '')}
-                            onClick={() => pick(d.id)}
-                            title={d.id + ' · ' + d.name}
+          <ViewTransition>
+            <div className="body">
+              {mode === 'Blueprint' || printing ? (
+                <Blueprint
+                  p={p}
+                  selected={selected}
+                  select={select}
+                  revision={dirty ? undefined : saved?.revision}
+                  initial={
+                    focus !== null
+                      ? [views[focus]]
+                      : views.slice(0, layout === 'grid' ? 4 : layout === 'single' ? 1 : 2)
+                  }
+                />
+              ) : (
+                <>
+                  {left && (
+                    <ViewTransition enter="appear" exit="disappear">
+                      <aside className="library panel">
+                        <div className="paneltitle">
+                          Equipment
+                          <div className="edit-actions">
+                            {currentDevice && (
+                              <button title="Copy device (Ctrl+C)" onClick={copySelection}>
+                                <Copy />
+                              </button>
+                            )}
+                            {copied.current && (
+                              <button title="Paste device (Ctrl+V)" onClick={pasteSelection}>
+                                <ClipboardPaste />
+                              </button>
+                            )}
+                            <button title="Add equipment" onClick={() => open('add')}>
+                              <Plus />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="panelbody devices">
+                          <Visibility
+                            name="Standing desk"
+                            muted={hidden.includes('desk')}
+                            toggle={() => motion(() => visibility('desk'))}
                           >
-                            <Glyph kind={d.kind} />
-                            <span>{d.name}</span>
-                            <i>{d.id}</i>
+                            <button
+                              onClick={() => pick('desk')}
+                              className={'entry ' + (selected === 'desk' ? 'chosen' : '')}
+                            >
+                              <Glyph kind="desk" />
+                              <span>Standing desk</span>
+                            </button>
+                          </Visibility>
+                          {[...p.devices].sort(hiddenLast).map((d) => (
+                            <Visibility
+                              key={d.id}
+                              name={d.name}
+                              muted={hidden.includes(d.id)}
+                              toggle={() => motion(() => visibility(d.id))}
+                            >
+                              <button
+                                className={'entry ' + (selected === d.id ? 'chosen' : '')}
+                                onClick={() => pick(d.id)}
+                                title={d.id + ' · ' + d.name}
+                              >
+                                <Glyph kind={d.kind} />
+                                <span>{d.name}</span>
+                                <i>{d.id}</i>
+                              </button>
+                            </Visibility>
+                          ))}
+                          <button className="wide outline" onClick={() => open('add')}>
+                            <Plus />
+                            Add equipment
                           </button>
-                        </Visibility>
-                      ))}
-                      <button className="wide outline" onClick={() => open('add')}>
-                        <Plus />
-                        Add equipment
-                      </button>
-                    </div>
-                    <Divider label="equipment and cables" />
-                    <div className="paneltitle">
-                      Cables
-                      <button title="Connect ports" onClick={() => connect()}>
-                        <Plus />
-                      </button>
-                    </div>
-                    <div className="panelbody wire-list">
-                      {[...cables].sort(hiddenLast).map((c) => (
-                        <Visibility
-                          key={c.id}
-                          name={c.id}
-                          muted={hidden.includes(c.id)}
-                          toggle={() => visibility(c.id)}
-                        >
-                          <button
-                            onClick={() => pick(c.id)}
-                            className={'entry ' + (selected === c.id ? 'chosen' : '')}
-                          >
-                            <i>{c.id}</i>
-                            <span>{c.name}</span>
-                            <em className={'dot ' + c.m.status} title="Full travel">
-                              {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
-                            </em>
-                            <ReachSummary m={c.m} />
+                        </div>
+                        <Divider label="equipment and cables" />
+                        <div className="paneltitle">
+                          Cables
+                          <button title="Connect ports" onClick={() => connect()}>
+                            <Plus />
                           </button>
-                        </Visibility>
-                      ))}
-                      <button className="wide outline" onClick={() => connect()}>
-                        <Route />
-                        Connect ports
-                      </button>
-                    </div>
-                    <Divider side="left" label="equipment panel" />
-                  </aside>
-                )}
-                <main className="stage">
-                  {mode === 'Schematic' ? (
-                    <Schematic
-                      {...props}
-                      select={select}
-                      connect={(a, b) => connect(a.device, a.port, b)}
-                    />
-                  ) : (
-                    <>
-                      <div className="canvas">
-                        <Workspace
-                          project={p}
-                          hidden={hidden}
-                          animating={target !== null}
-                          selected={selected}
-                          onSelect={select}
-                          onChange={edit}
-                          xray={xray}
-                          layout={focus === null ? layout : 'single'}
-                          views={focus === null ? views : [views[focus]]}
-                          onExpand={(i) => expand(focus === null ? i : null)}
-                          onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
-                        />
-                      </div>
-                    </>
+                        </div>
+                        <div className="panelbody wire-list">
+                          {[...cables].sort(hiddenLast).map((c) => (
+                            <Visibility
+                              key={c.id}
+                              name={c.id}
+                              muted={hidden.includes(c.id)}
+                              toggle={() => motion(() => visibility(c.id))}
+                            >
+                              <button
+                                onClick={() => pick(c.id)}
+                                className={'entry ' + (selected === c.id ? 'chosen' : '')}
+                              >
+                                <i>{c.id}</i>
+                                <span>{c.name}</span>
+                                <em className={'dot ' + c.m.status} title="Full travel">
+                                  {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
+                                </em>
+                                <ReachSummary m={c.m} />
+                              </button>
+                            </Visibility>
+                          ))}
+                          <button className="wide outline" onClick={() => connect()}>
+                            <Route />
+                            Connect ports
+                          </button>
+                        </div>
+                        <Divider side="left" label="equipment panel" />
+                      </aside>
+                    </ViewTransition>
                   )}
-                </main>
-                {right && <Inspector {...props} connect={connect} />}
-              </>
-            )}
-          </div>
+                  <ViewTransition>
+                    <main className="stage">
+                      {mode === 'Schematic' ? (
+                        <Schematic
+                          {...props}
+                          select={select}
+                          connect={(a, b) => connect(a.device, a.port, b)}
+                        />
+                      ) : (
+                        <>
+                          <div className="canvas">
+                            <Workspace
+                              project={p}
+                              hidden={hidden}
+                              animating={target !== null}
+                              selected={selected}
+                              onSelect={select}
+                              onChange={edit}
+                              xray={xray}
+                              layout={focus === null ? layout : 'single'}
+                              views={focus === null ? views : [views[focus]]}
+                              onExpand={(i) => motion(() => expand(focus === null ? i : null))}
+                              onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </main>
+                  </ViewTransition>
+                  {right && (
+                    <ViewTransition enter="appear" exit="disappear">
+                      <Inspector {...props} connect={connect} />
+                    </ViewTransition>
+                  )}
+                </>
+              )}
+            </div>
+          </ViewTransition>
           <footer className="status">
             {issue ? (
               <button
@@ -938,11 +962,13 @@ function App() {
           p={p}
           close={close}
           signedIn={user}
-          add={(devices) => {
-            edit(constrained({ ...p, devices: [...p.devices, ...devices] }))
-            pick(devices[0].id)
-            close()
-          }}
+          add={(devices) =>
+            motion(() => {
+              edit(constrained({ ...p, devices: [...p.devices, ...devices] }))
+              pick(devices[0].id)
+              close()
+            })
+          }
         />
       )}
       {dialog === 'connect' && (
@@ -952,11 +978,13 @@ function App() {
           from={start}
           to={end}
           close={close}
-          done={(c) => {
-            edit({ ...p, cables: [...p.cables, c] })
-            pick(c.id)
-            close()
-          }}
+          done={(c) =>
+            motion(() => {
+              edit({ ...p, cables: [...p.cables, c] })
+              pick(c.id)
+              close()
+            })
+          }
         />
       )}
       {dialog === 'files' && (

@@ -1,3 +1,4 @@
+import { motion } from './motion'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import {
   Monitor,
@@ -112,7 +113,7 @@ export function Field({
             const clean =
               t && (typeof value === 'number' || unit) ? String(Math.max(min, Math.min(max, +t))) : t
             set(clean)
-            if (clean !== String(value)) commit(clean)
+            if (clean !== String(value)) motion(() => commit(clean))
           }}
         />
         {unit && <i>{unit}</i>}

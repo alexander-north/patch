@@ -75,9 +75,6 @@
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--panel);
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
 }
 .desk-gallery .desk-card:hover:not(:disabled) {
   background: white;

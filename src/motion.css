@@ -1,0 +1,148 @@
+/* Use explicit properties so pointer coordinates and text never trail input. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root {
+    --ease: cubic-bezier(0.32, 0.05, 0.18, 1);
+    --layout-time: 480ms;
+    --control-time: 180ms;
+  }
+
+  button,
+  input,
+  textarea,
+  select,
+  summary,
+  .field,
+  .ep-field,
+  .ep-list [role='option'],
+  .reach,
+  .badge,
+  .dot,
+  .pw-reach,
+  .pw-reach span,
+  .divider::before,
+  .divider::after {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--control-time);
+    transition-timing-function: ease-in-out;
+  }
+
+  .field:focus-within,
+  .ep-field:focus-within {
+    color: var(--accent);
+  }
+  .field input:focus,
+  .field select:focus,
+  textarea:focus,
+  .ep-input input:focus {
+    border-color: #d66c43;
+    box-shadow: 0 0 0 4px #d66c4317;
+  }
+  .track div {
+    transition:
+      width 320ms var(--ease),
+      background-color var(--control-time);
+  }
+  .pw-solid,
+  .pw-clip circle,
+  .sg-symbol {
+    transition:
+      opacity 260ms ease,
+      stroke var(--control-time),
+      stroke-width var(--control-time);
+  }
+  .pw-solid > g > path:first-child {
+    transition: fill var(--control-time);
+  }
+  .panel {
+    transition: width var(--layout-time) var(--ease);
+  }
+  .panel:has(> .divider:active) {
+    transition-duration: 0s;
+  }
+  .divider:is(.left, .right)::after {
+    content: '';
+    position: absolute;
+    inset: 0 3px;
+    background: var(--accent);
+    opacity: 0;
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+      transition:
+        block-size 360ms var(--ease),
+        opacity 220ms,
+        content-visibility 360ms allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+  .inspector > .panelbody,
+  .desk-menu,
+  .ep-list,
+  .ep-saved,
+  .pw-reach,
+  .toast,
+  .desk-recovery,
+  .sg-info,
+  .edit-actions button,
+  .desk-preview svg {
+    animation: patch-fade 240ms ease-out;
+  }
+  dialog[open] {
+    animation: patch-rise 300ms var(--ease);
+  }
+  dialog[open]::backdrop {
+    animation: patch-fade 240ms ease-out;
+  }
+
+  /* React names the affected surfaces only during discrete updates. */
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-group(*) {
+    animation-duration: var(--layout-time);
+    animation-timing-function: var(--ease);
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 300ms;
+    animation-timing-function: ease-in-out;
+  }
+  ::view-transition-group(.row-motion) {
+    animation-duration: 340ms;
+  }
+  ::view-transition-new(.appear) {
+    animation: patch-rise 320ms var(--ease);
+  }
+  ::view-transition-old(.disappear) {
+    animation: patch-rise 220ms ease-in reverse;
+  }
+}
+
+@keyframes patch-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes patch-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media print, (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-new(*),
+  ::view-transition-old(*) {
+    animation: none !important;
+  }
+}
