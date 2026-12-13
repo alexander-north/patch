@@ -18,8 +18,16 @@ const sheets = {
 }
 type Sheet = keyof typeof sheets
 const names = Object.keys(sheets) as Sheet[]
-const views: View[] = ['Perspective', 'Front', 'Side', 'Back']
-const name = (v: View) => (v === 'Perspective' ? 'Three-quarter' : v)
+const views: View[] = ['Perspective', 'Front', 'Side', 'Back', 'Left', 'Top']
+const name = (v: View) =>
+  ({
+    Perspective: 'Three-quarter',
+    Side: 'Right side',
+    Left: 'Left side',
+    Top: 'Top-down',
+    Front: 'Front',
+    Back: 'Back',
+  })[v]
 function toggle<T>(items: T[], v: T) {
   return items.includes(v) ? items.filter((x) => x !== v) : [...items, v]
 }
@@ -66,13 +74,16 @@ export default function Blueprint({
         ))}
         {chosen.includes('workspace') && (
           <>
-            <h3>Workspace views</h3>
+            <h3>Workspace views · up to 4</h3>
             {views.map((v) => (
               <label key={v}>
                 <input
                   type="checkbox"
                   checked={angles.includes(v)}
-                  disabled={angles.length === 1 && angles[0] === v}
+                  disabled={
+                    (angles.length === 1 && angles[0] === v) ||
+                    (angles.length >= 4 && !angles.includes(v))
+                  }
                   onChange={() => show(toggle(angles, v))}
                 />
                 {name(v)}

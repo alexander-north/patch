@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Cable, Project } from './model'
+import { edges, wrapEdge } from './snapping'
 import { insertClip, mounts } from './anchors'
 import { measure } from './geometry'
 import { Modal, mm, deviceName, endpoint } from './ui'
@@ -19,7 +20,8 @@ export default function ClipDialog({
   const [snap, set] = useState(-1)
   const points = [endpoint(p, c.from), ...c.anchors.map((a) => a.name), endpoint(p, c.to)]
   const options = mounts(p)
-  const next = insertClip(p, c, index)
+  const wrap = edges[snap - options.length]
+  const next = wrap ? wrapEdge(p, c, index, wrap) : insertClip(p, c, index)
   const clip = next.anchors[index]
   if (!clip || c === next)
     return (
@@ -27,7 +29,7 @@ export default function ClipDialog({
         <p>This route already has the maximum number of clips.</p>
       </Modal>
     )
-  if (snap >= 0) next.anchors[index] = { ...clip, ...options[snap] }
+  if (snap >= 0 && !wrap) next.anchors[index] = { ...clip, ...options[snap] }
   const proposed = measure(p, next),
     change = proposed.worst - measure(p, c).worst
   return (
@@ -46,6 +48,13 @@ export default function ClipDialog({
         Position
         <select value={snap} onChange={(e) => set(+e.target.value)}>
           <option value={-1}>Midpoint of this segment</option>
+          <optgroup label="Wrap around the desktop">
+            {edges.map((edge, i) => (
+              <option disabled={c.anchors.length > 126} key={edge} value={options.length + i}>
+                {edge} edge · top and underside
+              </option>
+            ))}
+          </optgroup>
           {options.map((o, i) => (
             <option key={i} value={i}>
               {o.name} · {deviceName(p, o.parent)} ({o.parent})
@@ -71,7 +80,7 @@ export default function ClipDialog({
         </div>
       )}
       <button className="primary wide" onClick={() => save(next, index)}>
-        Place clip
+        {wrap ? 'Place two clips' : 'Place clip'}
       </button>
     </Modal>
   )

@@ -1,5 +1,5 @@
 import type { Cable, Project, Vec } from './model'
-import { route, world } from './geometry'
+import { cableLine, route, world } from './geometry'
 
 type Point = [number, number]
 type Plane = 'Front' | 'Side'
@@ -96,7 +96,9 @@ export function RouteFigure({
         <path strokeDasharray="4 3" d={'M 5 ' + Y(0) + ' H ' + (width - 5)} />
       </g>
       <polyline
-        points={projected.join(' ')}
+        points={cableLine(p, cable)
+          .map((point) => [X(u(point)), Y(point[1])])
+          .join(' ')}
         stroke="currentColor"
         strokeWidth="2.2"
         strokeLinejoin="round"

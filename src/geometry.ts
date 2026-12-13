@@ -21,7 +21,7 @@ type Rotation = { degrees: number; cos: number; sin: number }
 type Joint = { id: string; start: Rotation; turn: Rotation; links: Link[] }
 type Step = { device: Device; joint?: Joint }
 type Frame = { chain: Step[]; lifts: boolean; at: Vec }
-type Link = { from: Frame; to: Frame }
+type Link = { from: Frame; to: Frame; bend?: Cable['bend']; horizontal?: boolean }
 
 function rotation(degrees: number): Rotation {
   const radians = (degrees * Math.PI) / 180
@@ -107,12 +107,72 @@ export function route(p: Project, c: Cable): Vec[] {
   return points(p, c).map((f) => transform(f, p.desk.height))
 }
 
+// Each span uses two perpendicular axes. For equal-height rigid supports
+// the turn lies in plan. Otherwise it joins a vertical and a horizontal leg.
+// Decide the plane once per link so crossing an endpoint height during travel
+// never changes the topology of a cable.
+function makeLink(from: Frame, to: Frame, bend: Cable['bend']): Link {
+  return {
+    from,
+    to,
+    bend,
+    horizontal:
+      !!bend && from.lifts === to.lifts && Math.abs(transform(from, 0)[1] - transform(to, 0)[1]) < 1e-6,
+  }
+}
+const arc = Array.from({ length: 17 }, (_, i) => [
+  Math.sin((Math.PI * i) / 32),
+  1 - Math.cos((Math.PI * i) / 32),
+])
+function turn(a: Vec, b: Vec, horizontal?: boolean): Vec {
+  // Keep the vertical leg at the outer end, clear of the desktop where possible.
+  if (horizontal) return [b[0], a[1], a[2]]
+  return Math.hypot(a[0], a[2]) >= Math.hypot(b[0], b[2]) ? [a[0], b[1], a[2]] : [b[0], a[1], b[2]]
+}
+function lengthOf(a: Vec, b: Vec) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+}
+function spanLength(a: Vec, b: Vec, link: Link) {
+  if (!link.bend) return lengthOf(a, b)
+  const corner = turn(a, b, link.horizontal)
+  const x = lengthOf(a, corner),
+    y = lengthOf(corner, b)
+  if (link.bend === 'elbow') return x + y
+  let total = 0
+  for (let i = 1; i < arc.length; i++)
+    total += Math.hypot(x * (arc[i][0] - arc[i - 1][0]), y * (arc[i][1] - arc[i - 1][1]))
+  return total
+}
+
+// Preserve the original clip interval for hit-testing a rendered bend.
+export function cableSpans(p: Project, c: Cable) {
+  const frames = points(p, c)
+  const nodes = frames.map((f) => transform(f, p.desk.height))
+  return nodes.slice(1).map((b, i) => {
+    const a = nodes[i]
+    if (!c.bend) return [a, b]
+    const corner = turn(a, b, makeLink(frames[i], frames[i + 1], c.bend).horizontal)
+    if (lengthOf(a, corner) < 1e-6 || lengthOf(b, corner) < 1e-6) return [a, b]
+    if (c.bend === 'elbow') return [a, corner, b]
+    return arc.map(([u, v], index) =>
+      index === 0
+        ? a
+        : index === arc.length - 1
+          ? b
+          : (a.map((n, j) => n + (corner[j] - n) * u + (b[j] - corner[j]) * v) as Vec),
+    )
+  })
+}
+export function cableLine(p: Project, c: Cable) {
+  return cableSpans(p, c).flatMap((span, i) => (i ? span.slice(1) : span))
+}
+
 function distance(links: Link[], height: number) {
   let sum = 0
   for (const link of links) {
     const a = transform(link.from, height),
       b = transform(link.to, height)
-    sum += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+    sum += spanLength(a, b, link)
   }
   return sum
 }
@@ -159,13 +219,15 @@ export function measure(p: Project, c: Cable): Measurement {
   const frames = points(p, c, joints)
   const links: Link[] = []
   for (let i = 1; i < frames.length; i++) {
-    const link = { from: frames[i - 1], to: frames[i] }
+    const link = makeLink(frames[i - 1], frames[i], c.bend)
     links.push(link)
     // A common ancestor rotates the complete segment rigidly. Only joints
     // present on exactly one side of a segment can change its contribution.
     for (const joint of joints.values()) {
       const moves = (step: Step) => step.joint === joint
-      if (link.from.chain.some(moves) !== link.to.chain.some(moves)) joint.links.push(link)
+      const a = link.from.chain.some(moves),
+        b = link.to.chain.some(moves)
+      if (a !== b || (link.horizontal && a && b)) joint.links.push(link)
     }
   }
   const active = [...joints.values()].filter((j) => j.links.length)

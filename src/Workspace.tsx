@@ -2,15 +2,18 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
-import { measure, route, world } from './geometry'
+import { measure, cableLine, world } from './geometry'
+import { CableTubes } from './CableTubes'
+import { Handles, pullDesk } from './Handles'
+import { addOnLine, snapClip } from './snapping'
 import { initialCamera, path, projection, surfaces } from './drawing'
 import type { CameraState, Point } from './drawing'
 import { stock } from './stock'
-import { closestSegment, insertClip } from './anchors'
+
 import { moved } from './placement'
 import './workspace.css'
 
-const views: View[] = ['Front', 'Back', 'Side', 'Perspective']
+const views: View[] = ['Front', 'Back', 'Side', 'Perspective', 'Left', 'Top']
 const graphite = '#414341'
 const orange = '#c84c23'
 const paper = '#faf9f5'
@@ -24,6 +27,7 @@ type DrawingProps = {
   width: number
   height: number
   print?: boolean
+  hidden?: string[]
 }
 type SheetProps = { project: Project; view: View; xray?: boolean; selected?: string }
 
@@ -62,18 +66,28 @@ function Dimension({ a, b, offset, text }: { a: Point; b: Point; offset: number;
   )
 }
 
-function Drawing({ project, view, xray, selected, solids, camera, width, height, print }: DrawingProps) {
+function Drawing({
+  project,
+  view,
+  xray,
+  selected,
+  solids,
+  camera,
+  width,
+  height,
+  print,
+  hidden = [],
+}: DrawingProps) {
   const { width: w, depth: d, height: h } = project.desk
   const p = camera.point
   const colors = print ? graphite : orange
   const front = view === 'Front' || view === 'Back'
-  const side = view === 'Side'
+  const side = view === 'Side' || view === 'Left'
   const right = view === 'Back' ? -1 : 1
   const A = p([(-right * w) / 2, 0, d / 2]),
     B = p([(right * w) / 2, 0, d / 2]),
     C = p([w / 2, 0, -d / 2])
-  const showSelection = selected && selected !== 'desk'
-  const wires = [...project.cables].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
+  const showSelection = selected && !print
   const layers = useMemo(() => {
     const result = surfaces(solids, camera)
     if (xray) {
@@ -118,15 +132,17 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
       <g strokeLinejoin="round" strokeLinecap="round">
         {layers.map(({ id, key, polygons }) => {
           const device = project.devices.find((item) => item.id === id)
-          const active = showSelection && selected === id && !print
+          const ghost = hidden.includes(id)
+          const active = showSelection && selected === id && !ghost
           const faded = xray && !active && device?.kind !== 'tray'
           return (
             <g
               key={key}
               data-id={id}
-              opacity={faded ? 0.3 : 1}
+              opacity={ghost ? 0.23 : faded ? 0.3 : 1}
+              strokeDasharray={ghost ? '1 4' : undefined}
               className="pw-solid"
-              pointerEvents={xray && id === 'desk' ? 'none' : undefined}
+              pointerEvents={ghost ? 'none' : undefined}
               stroke={active ? colors : graphite}
               strokeWidth={active ? 1.65 : 1.02}
             >
@@ -135,10 +151,16 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
               </title>
               {polygons.map((face, i) => (
                 <g key={i}>
-                  <path d={face.shape} fill={active ? '#fff2df' : face.fill} />
-                  {face.details.map((line, j) => (
-                    <path key={j} d={line.shape} fill={line.fill || 'none'} strokeWidth={line.weight} />
-                  ))}
+                  <path d={face.shape} fill={ghost ? 'none' : active ? '#fff2df' : face.fill} />
+                  {!ghost &&
+                    face.details.map((line, j) => (
+                      <path
+                        key={j}
+                        d={line.shape}
+                        fill={line.fill || 'none'}
+                        strokeWidth={line.weight}
+                      />
+                    ))}
                 </g>
               ))}
             </g>
@@ -148,6 +170,7 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
       <g>
         {project.devices.map(
           (item) =>
+            !hidden.includes(item.id) &&
             (xray || selected === item.id) &&
             item.ports.map((port) => {
               const pos = world(project, item.id, port.at)
@@ -171,87 +194,20 @@ function Drawing({ project, view, xray, selected, solids, camera, width, height,
             }),
         )}
       </g>
-      <g strokeLinejoin="round" strokeLinecap="round">
-        {wires.map((cable) => {
-          const points = route(project, cable).map(p)
-          if (!points.length) return null
-          const line = path(points)
-          const active = selected === cable.id
-          const color = active ? colors : graphite
-          return (
-            <g key={cable.id} data-id={cable.id} className="pw-cable" stroke={color} fill="none">
-              <title>{cable.id + ' · ' + cable.name}</title>
-              <path d={line} stroke="transparent" strokeWidth="9" />
-              <path d={line} stroke={paper} strokeWidth={active ? 5 : 3} />
-              <path
-                d={line}
-                strokeWidth={active ? 2.9 : 1.7}
-                strokeDasharray={active ? undefined : '6 3'}
-              />
-              {points.map(([x, y], i) => {
-                const end = i === 0 || i === points.length - 1
-                const label = end ? (i === 0 ? cable.from : cable.to) : undefined
-                const clip = cable.anchors[i - 1]
-                return (
-                  <g
-                    key={i}
-                    transform={`translate(${x},${y})`}
-                    data-clip={end ? undefined : i - 1}
-                    className={!end ? 'pw-clip' : undefined}
-                  >
-                    <title>
-                      {cable.id +
-                        ' · ' +
-                        (label ? label.device + ' / ' + label.port : clip.name + ' · drag to move')}
-                    </title>
-                    <circle r="8" fill="transparent" stroke="none" />
-                    {end ? (
-                      <rect
-                        x="-4"
-                        y="-4"
-                        width="8"
-                        height="8"
-                        rx="1.3"
-                        fill={color}
-                        stroke={paper}
-                        strokeWidth="1.3"
-                      />
-                    ) : (
-                      <circle r={active ? 4 : 3} fill={paper} strokeWidth={active ? 2 : 1.3} />
-                    )}
-                    {xray && active && !end && (
-                      <text
-                        style={{
-                          paintOrder: 'stroke',
-                          stroke: paper,
-                          strokeWidth: 3,
-                          pointerEvents: 'none',
-                        }}
-                        y="-8"
-                        fontSize="11"
-                        fill={graphite}
-                        stroke="none"
-                        textAnchor="middle"
-                      >
-                        {i}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
-            </g>
-          )
-        })}
-      </g>
+      <CableTubes {...{ project, selected, solids, camera, hidden, xray, print }} />
       {width > 200 && height > 160 && (
         <>
           <Dimension a={left} b={rightEnd} offset={19} text={String(Math.round(side ? d : w))} />
-          <Dimension
-            a={p(heightBase)}
-            b={p([heightBase[0], h, heightBase[2]])}
-            offset={-17}
-            text={String(Math.round(h))}
-          />
+          {view === 'Top' ? (
+            <Dimension a={C} b={B} offset={-16} text={String(Math.round(d))} />
+          ) : (
+            <Dimension
+              a={p(heightBase)}
+              b={p([heightBase[0], h, heightBase[2]])}
+              offset={-17}
+              text={String(Math.round(h))}
+            />
+          )}
         </>
       )}
     </>
@@ -276,7 +232,7 @@ function Leaders({
     point: camera.point(world(project, device.id, [0, device.size[1] / 2, 0])),
   }))
   for (const cable of project.cables) {
-    const points = route(project, cable).map(camera.point)
+    const points = cableLine(project, cable).map(camera.point)
     if (points.length < 2) continue
     let max = -1,
       point: Point = points[0]
@@ -363,6 +319,7 @@ type Drag = {
   initial: Project
   state: CameraState
   result?: Project
+  panned?: boolean
 }
 type PaneProps = WorkspaceProps & {
   solids: ReturnType<typeof stock>
@@ -379,6 +336,8 @@ function Pane({
   xray,
   index,
   solids,
+  hidden = [],
+  animating,
   fit,
   refit,
   selected,
@@ -390,6 +349,7 @@ function Pane({
   const wrap = useRef<HTMLDivElement>(null)
   const [[width, height], setSize] = useState<Point>([420, 480])
   const [state, setState] = useState(initialCamera)
+  const [snap, hint] = useState<string>()
   const drag = useRef<Drag | null>(null)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -398,12 +358,11 @@ function Pane({
     observer.observe(wrap.current!)
     return () => observer.disconnect()
   }, [])
-  // The camera includes the full travel envelope, so animation alone does not need a refit.
-  const { width: span, depth, thickness, min, max } = fit.desk
   const camera = useMemo(
-    () => projection(fit, view, width, height, state),
-    [fit.devices, fit.cables, span, depth, thickness, min, max, view, width, height, state],
+    () => projection(fit, view, width, height, state, !animating),
+    [fit, view, width, height, state, animating],
   )
+  useLayoutEffect(() => setState(initialCamera), [layout, view, width, height])
   function zoom(factor: number, focus?: Point) {
     setState((old) => {
       const zoom = Math.max(0.4, Math.min(6, old.zoom * factor))
@@ -436,18 +395,42 @@ function Pane({
     const dx = e.clientX - start.x,
       dy = e.clientY - start.y
     if (!start.result && Math.hypot(dx, dy) < 2) return
-    if (!start.id || start.id === 'desk') {
+    if (!start.id) {
+      start.panned = true
       setState({ ...start.state, pan: [start.state.pan[0] + dx, start.state.pan[1] + dy] })
+      return
+    }
+    if (start.id === 'desk') {
+      if (view === 'Top') return
+      start.result = pullDesk(start.initial, start.camera, dy)
     } else {
       const delta = start.camera.delta(dx, dy, start.clip != null)
       start.result = moved(start.initial, start.id, start.clip, delta)
-      if (start.result !== start.initial) onChange(start.result, true)
+      if (start.clip != null) {
+        const wire = start.result.cables.find((c) => c.id === start.id)!
+        const rect = e.currentTarget.getBoundingClientRect()
+        const magnet = e.altKey
+          ? undefined
+          : snapClip(
+              start.initial,
+              wire.anchors[start.clip],
+              start.camera,
+              [e.clientX - rect.left, e.clientY - rect.top],
+              solids,
+              hidden,
+            )
+        if (magnet) wire.anchors[start.clip] = magnet.clip
+        hint(magnet?.label)
+      }
     }
+    if (start.result !== start.initial) onChange(start.result, true)
   }
   function finish(e: ReactPointerEvent<SVGSVGElement>) {
     const start = drag.current
     if (!start || start.pointer !== e.pointerId) return
     drag.current = null
+    hint(undefined)
+    if (!start.id && !start.panned && e.type === 'pointerup' && e.button === 0) onSelect('')
     if (start.result && start.result !== start.initial) onChange(start.result, false)
   }
 
@@ -473,11 +456,12 @@ function Pane({
           const cable = project.cables.find((c) => c.id === id)
           if (!cable) return
           const rect = e.currentTarget.getBoundingClientRect()
-          const { segment, t } = closestSegment(route(project, cable).map(camera.point), [
+          const segment = target.closest('[data-span]')?.getAttribute('data-span')
+          if (segment == null) return
+          const next = addOnLine(project, cable, Number(segment), camera, [
             e.clientX - rect.left,
             e.clientY - rect.top,
           ])
-          const next = insertClip(project, cable, segment, t)
           if (next !== cable)
             onChange({ ...project, cables: project.cables.map((c) => (c === cable ? next : c)) })
         }}
@@ -493,8 +477,10 @@ function Pane({
           ])
         }}
       >
-        <Drawing {...{ project, view, xray, selected, solids, camera, width, height }} />
+        <Drawing {...{ project, view, xray, selected, solids, camera, width, height, hidden }} />
+        <Handles {...{ project, camera, view, selected, onChange, hidden }} />
       </svg>
+      {snap && <div className="snap-hint">{snap}</div>}
       <select
         className="pw-view"
         aria-label={'View ' + (index + 1)}
@@ -506,7 +492,15 @@ function Pane({
       >
         {views.map((value) => (
           <option key={value} value={value}>
-            {value === 'Perspective' ? 'Three-quarter' : value}
+            {value === 'Perspective'
+              ? 'Three-quarter'
+              : value === 'Left'
+                ? 'Left side'
+                : value === 'Side'
+                  ? 'Right side'
+                  : value === 'Top'
+                    ? 'Top-down'
+                    : value}
           </option>
         ))}
       </select>
@@ -560,7 +554,7 @@ export default function Workspace(props: WorkspaceProps) {
   const [dragged, setDragged] = useState<{ fit: Project; document: Project }>()
   const fit = dragged?.document === props.project ? dragged.fit : props.project
   function onChange(project: Project, transient?: boolean) {
-    setDragged({ fit, document: project })
+    setDragged(transient ? { fit, document: project } : undefined)
     props.onChange(project, transient)
   }
   return (
