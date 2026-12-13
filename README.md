@@ -1,6 +1,6 @@
 # Patch
 
-[Open Patch](https://patch.northstarsoftware.com/) to plan the wiring on a standing desk. The starter desk is editable without signing in. Use **?** for the controls and build identifier.
+[Open Patch](https://patch.northstarsoftware.com/) to plan the wiring on a standing desk. Choose the **Studio desk** card or [open the example directly](https://patch.northstarsoftware.com/#studio). You can edit the sample without signing in. Use **?** for the controls and build identifier.
 
 ## A two-minute check
 
@@ -12,16 +12,24 @@
 
 ## Your projects
 
-Open the desk name to rename a draft, start a blank desk, load the example or open a saved project. **Add equipment** accepts generic shapes or one model per line, including quantities such as `2 × Dell S2721QS`. Review types, dimensions and sources before adding. Adjust ports in the inspector. **Reuse saved equipment** copies selected devices from the listed revision into the current desk and assigns fresh placements. Changes to one copy cannot update another desk.
+Choose **Patch** in the editor to return to Projects. The example stays available alongside saved desk cards. Use the card menu to duplicate, rename or open revision history. Choose the desk name in the editor to rename the draft, start a blank desk or load the example. **Add equipment** accepts generic shapes or one model per line, including quantities such as `2 × Dell S2721QS`. Review types, dimensions and sources before adding. Adjust ports in the inspector. **Reuse saved equipment** copies selected devices from the listed revision into the current desk and assigns fresh placements. Changes to one copy cannot update another desk.
 
 Sign in on the canonical site with North Star Accounts. Save explicitly with **Ctrl+S**. Unsaved changes can be lost on reload. Patch stores a temporary draft in the tab during sign-in when needed. Saving records geometry, wiring, schematic positions, camera choices, X-ray and selection. View changes alone do not flag the document as edited. Each save appends a revision. The history picker shows up to 100 recent revisions. Saving an older revision creates a copy. If another tab saved first, reopen its version or save your own copy. Blueprint uses the displayed revision or current draft.
 
 Private project access is checked on the Worker using the verified issuer and subject. The Patch session lasts eight hours. The app requests only the OpenID identity scope. Signing out ends the Patch session on this browser.
 
+### Editing the workspace
+
+- Drag the desktop or its double arrow to change height. Use the arc above the arm to rotate it. The toolbar still offers Extend, Contract and Stop. Each pane fits the chosen front, back, left, right, top-down or three-quarter view. Drag empty space to pan, scroll to zoom and click empty space to clear selection.
+- Use the eye beside an item to switch to a faint outline. Hidden devices stay in the plan and move to the end of their list. Their geometry stops occluding the cables. X-ray reveals the full runs. In the normal view the selected cable becomes dotted where a solid obscures it.
+- **Add point** inserts a clip between two chosen anchors. The Position menu can place two clips around a desktop edge. Double-click a segment for direct placement. Drag the point onto an edge or a visible surface, or hold Alt while dragging to skip snapping. Straight, 90° and elliptical paths are selected per cable. Existing projects keep straight routes.
+- Select a device and use Ctrl+C and Ctrl+V to create an independently editable copy without wiring. Delete removes an item, with confirmation for attached cables. Use Ctrl+Z to undo. Drag the panel boundaries or the horizontal handles inside each panel to resize. Double-click a handle to reset it.
+- Select a device before **Connect ports** to start with its first available port. Search by device, connector, port label or ID. **Add port** opens a draft. Confirm to apply it to the desk, then save the project to persist it.
+
 ### Estimates and limits
 
-- The physical model sums straight 3D segments through the chosen anchors in millimetres. Slack is separate. It checks both relevant desk limits, current angles and arm samples every 5° from −60° to +60°. It checks coupled pairs together and uses a bounded search for three or more interacting arms. Allow for unsampled positions, collisions, cable stiffness, bends and sag.
-- Profiles are snapshots. Generic dimensions and port locations need review. Device placement is an editable starting point. Crowded labels and equipment can overlap.
+- The physical model sums route segments in millimetres. A 90° bend joins perpendicular legs. An elliptical bend samples a quarter ellipse in 16 segments. For the same support height, bends are in plan. Otherwise they join horizontal and vertical movement. Slack is separate. It checks both relevant desk limits, current angles and arm samples every 5° from −60° to +60°. It checks coupled pairs together and uses a bounded search for three or more interacting arms. Allow for unsampled positions, collisions, cable stiffness, bends and sag.
+- Profiles are snapshots. Generic dimensions and port locations need review. A floor tower snaps to the desk base and respects the travel envelope. A clamp stays inside the desk footprint. Other equipment can overlap. Projected tube shading and occlusion use 3D centerlines against the stock solids. Cables do not automatically reroute around obstacles. Crowded labels and equipment can overlap.
 - USB data requests follow explicit links on supported generic hubs and docks to compare port and cable ratings up to the host. Power and display checks cover each individual cable and its ports. Unknown evidence stays unknown. Model-specific forwarding, host restrictions, power budgets and end-to-end bandwidth are incomplete.
 - Live search is optional. An explicit signed-in search sends the model name with a specification query to Perplexity. Keep private information out of model names. The Worker reuses results across users for 30 days. Each user gets up to five uncached attempts per UTC day. The database permits 100 attempts total including failures. This cap does not reset daily. Manual entry stays available.
 - Each save request is limited to 512 KiB, 256 devices, 512 cables, 128 ports per device and 128 anchors per cable.

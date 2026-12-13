@@ -1,36 +1,52 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import type { Solid } from './stock'
-import { travel } from './geometry'
+import { cableLine, travel, world } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
 export const initialCamera: CameraState = { zoom: 1, pan: [0, 0] }
-export function projection(project: Project, view: View, w: number, h: number, state = initialCamera) {
+type Angle = View | 'Top' | 'Left'
+export function projection(
+  project: Project,
+  view: Angle,
+  w: number,
+  h: number,
+  state = initialCamera,
+  currentFit = false,
+) {
   const { width, depth, max } = project.desk
-  const facing: Record<View, Vec> = {
+  const facing: Record<Angle, Vec> = {
     Front: [0, 0, 1],
     Back: [0, 0, -1],
     Side: [1, 0, 0],
+    Left: [-1, 0, 0],
+    Top: [0, 1, 0],
     Perspective: [0.67, 0.49, 1],
   }
   const position = new Vector3(...facing[view]).normalize()
   const camera = new OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 100000)
   camera.position.copy(position).multiplyScalar(50000)
+  if (view === 'Top') camera.up.set(0, 0, -1)
   camera.lookAt(0, 0, 0)
   camera.updateMatrixWorld()
   const transform = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   const px = new Matrix4().makeScale(w / 2, -h / 2, 1).multiply(transform)
   const bounds = new Box3()
-  const include = (v: Vec) => bounds.expandByPoint(new Vector3(...v).applyMatrix4(px))
-  for (const x of [-width / 2, width / 2])
-    for (const z of [-depth / 2, depth / 2]) {
-      include([x, 0, z])
-      include([x, max, z])
-    }
+  const include = (v: Vec) => {
+    if (v.every(Number.isFinite)) bounds.expandByPoint(new Vector3(...v).applyMatrix4(px))
+  }
+  const hidden = new Set((project.workspace as { hidden?: string[] } | undefined)?.hidden)
+  if (!hidden.has('desk'))
+    for (const x of [-width / 2, width / 2])
+      for (const z of [-depth / 2, depth / 2]) {
+        include([x, 0, z])
+        include([x, currentFit ? project.desk.height : max, z])
+      }
   // Bound each point independently rather than enumerating combinations of
   // arms. The fitted camera stays fixed even while a secondary arm is moving.
   function includeTravel(parent: string, at: Vec) {
+    if (currentFit) return include(world(project, parent, at))
     const motion = travel(project, parent, at)
     if (!motion) return
     const { x, y, z, lifts, offsets } = motion
@@ -63,6 +79,7 @@ export function projection(project: Project, view: View, w: number, h: number, s
     }
   }
   for (const device of project.devices) {
+    if (hidden.has(device.id)) continue
     const [dx, dy, dz] = device.size
     const halfWidth = device.kind === 'arm' ? 0.75 * dx : dx / 2
     const depths = device.kind === 'arm' ? [-Math.max(0.75 * dx, dz / 2), dz] : [-dz / 2, dz / 2]
@@ -70,16 +87,33 @@ export function projection(project: Project, view: View, w: number, h: number, s
       for (const z of depths) for (const y of [0, dy]) includeTravel(device.id, [x, y, z])
     for (const port of device.ports) includeTravel(device.id, port.at)
   }
-  for (const cable of project.cables)
+  for (const cable of project.cables) {
+    if (hidden.has(cable.id)) continue
+    if (currentFit && cable.bend) for (const point of cableLine(project, cable)) include(point)
     for (const anchor of cable.anchors) includeTravel(anchor.parent, anchor.at)
+    for (const end of [cable.from, cable.to])
+      if (hidden.has(end.device)) {
+        const port = project.devices
+          .find((d) => d.id === end.device)
+          ?.ports.find((q) => q.id === end.port)
+        if (port) includeTravel(end.device, port.at)
+      }
+  }
+  if (bounds.isEmpty()) {
+    include([-width / 2, 0, -depth / 2])
+    include([width / 2, project.desk.height, depth / 2])
+  }
   const centre = bounds.getCenter(new Vector3())
   const extents = bounds.getSize(new Vector3())
-  const fitted = Math.max(0.005, Math.min((w - 58) / extents.x, (h - 88) / extents.y))
-  const scale = fitted * state.zoom
-  const offsetY = Math.max(
-    0,
-    Math.min(((max - project.desk.min) * fitted) / 4, (h - fitted * extents.y) / 2 - 34),
+  const fitted = Math.max(
+    0.005,
+    Math.min((w - 58) / Math.max(1, extents.x), (h - 88) / Math.max(1, extents.y)),
   )
+  const scale = fitted * state.zoom
+  const offsetY =
+    currentFit || view === 'Top'
+      ? 0
+      : Math.max(0, Math.min(((max - project.desk.min) * fitted) / 4, (h - fitted * extents.y) / 2 - 34))
   const matrix = new Matrix4()
     .makeTranslation(
       w / 2 + state.pan[0] - centre.x * scale,
@@ -89,19 +123,22 @@ export function projection(project: Project, view: View, w: number, h: number, s
     .multiply(new Matrix4().makeScale(scale, scale, 1))
     .multiply(px)
   return {
+    width: w,
+    height: h,
     matrix,
     position,
     offsetY,
     scale,
     point: (v: Vec) => projectPoint(v, matrix),
     delta(dx: number, dy: number, clip: boolean): Vec {
-      if (view === 'Perspective') {
+      if (view === 'Perspective' || view === 'Top') {
         const m = matrix.elements
         const det = m[0] * m[9] - m[8] * m[1]
         return [(dx * m[9] - dy * m[8]) / det, 0, (dy * m[0] - dx * m[1]) / det]
       }
       const vertical = clip ? -dy / scale : 0
       if (view === 'Side') return [0, vertical, -dx / scale]
+      if (view === 'Left') return [0, vertical, dx / scale]
       return [(view === 'Back' ? -dx : dx) / scale, vertical, 0]
     },
   }

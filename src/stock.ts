@@ -1,6 +1,7 @@
 import { Group, Scene } from 'three'
 import type { Device, Project, Vec } from './model'
 import { world } from './geometry'
+import { armBase, deskParts } from './placement'
 
 // A stock solid consists of low-poly faces and detail strokes. Both go through the
 // same object transform, so every camera and the printed sheet share the geometry.
@@ -74,8 +75,13 @@ function equipment(solids: Solid[], group: Group, device: Device) {
   ) => block(solids, group, device.id, x, y, z, width, height, depth, g)
   if (device.kind === 'arm') {
     const a = Math.min(0.7 * w, 45)
-    box(0, 0, 0, w * 1.35, h * 0.042, w * 1.45, true)
-    box(0, h * 0.042, 0, a, h * 0.958, a)
+    // The clamp and upright are fixed. Only the linkage above the pivot swings.
+    const mount = new Group()
+    mount.position.copy(group.position)
+    group.parent?.add(mount)
+    const [baseWidth, baseDepth] = armBase(w)
+    block(solids, mount, device.id, 0, 0, 0, baseWidth, h * 0.042, baseDepth, true)
+    block(solids, mount, device.id, 0, h * 0.042, 0, a, h * 0.958, a)
     box(0, h * 0.75, 0, a * 1.4, h * 0.18, a * 1.35, true)
     box(0, h * 0.785, d * 0.48, a * 0.85, h * 0.115, d * 0.96)
     box(0, h * 0.76, d * 0.49, a * 1.12, h * 0.165, a * 1.1, true)
@@ -154,6 +160,17 @@ function equipment(solids: Solid[], group: Group, device: Device) {
       break
     case 'tower':
       panel(-0.44 * w, 0.14 * h, 0.88 * w, 0.82 * h)
+      stroke(top, [
+        [-0.5 * w, h, 0.36 * d],
+        [0.5 * w, h, 0.36 * d],
+      ])
+      for (let i = 0; i < 6; i++) {
+        const z = (i * 0.056 - 0.25) * d
+        stroke(top, [
+          [-0.29 * w, h, z],
+          [0.29 * w, h, z],
+        ])
+      }
       for (let j = 0; j < 8; j++)
         stroke(front, [
           [-0.32 * w, (0.22 + j * 0.035) * h, F],
@@ -253,6 +270,10 @@ function equipment(solids: Solid[], group: Group, device: Device) {
       )
       break
     case 'speaker': {
+      stroke(top, [
+        [-0.5 * w, h, 0.4 * d],
+        [0.5 * w, h, 0.4 * d],
+      ])
       const r = Math.min(w * 0.37, h * 0.215)
       ring(0, h * 0.335, r, shade)
       ring(0, h * 0.335, r * 0.72, light)
@@ -263,6 +284,15 @@ function equipment(solids: Solid[], group: Group, device: Device) {
     }
     case 'hub':
     case 'dock':
+      stroke(
+        top,
+        [
+          [0.25 * w, h, 0.26 * d],
+          [0.39 * w, h, 0.26 * d],
+        ],
+        undefined,
+        1.6,
+      )
       for (let i = -1; i <= 1; i++) panel(i * 0.25 * w - w * 0.065, h * 0.35, w * 0.13, h * 0.3, dark)
       break
     case 'laptop':
@@ -302,15 +332,7 @@ export function stock(p: Project) {
   const add = (
     ...args: Parameters<typeof block> extends [unknown, unknown, unknown, ...infer Rest] ? Rest : never
   ) => block(solids, desk, 'desk', ...args)
-  add(0, h - t, 0, w, t, d)
-  add(0, h - t - 55, 0, w * 0.84, 55, 80, true)
-  for (const s of [-1, 1]) {
-    const x = s * (w * 0.42)
-    add(x, 0, 0, 86, 24, d * 0.88, true)
-    add(x, 24, 0, 72, (h - t - 24) * 0.6, 84)
-    add(x, 24 + (h - t - 24) * 0.6, 0, 60, (h - t - 24) * 0.4, 70, true)
-    add(x, h - t - 24, 0, 93, 24, d * 0.74, true)
-  }
+  for (const part of deskParts(p.desk)) add(...part)
   const control = add(w * 0.31, h - t - 29, d * 0.45, 145, 29, d * 0.1, true)
   stroke(
     control.front,

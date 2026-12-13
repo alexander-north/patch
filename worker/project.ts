@@ -56,6 +56,7 @@ const device = z.strictObject({
     .optional(),
 })
 const cable = z.strictObject({
+  bend: z.enum(['elbow', 'ellipse']).optional(),
   ratings: ratings.optional(),
   needs: ratings.optional(),
   id,
@@ -115,9 +116,10 @@ export const projectSchema = z
       .strictObject({
         layout: z.enum(['columns', 'rows', 'grid']),
         focus: z.number().int().min(0).max(3).nullable(),
-        views: z.array(z.enum(['Perspective', 'Front', 'Back', 'Side'])).length(4),
+        views: z.array(z.enum(['Perspective', 'Front', 'Back', 'Side', 'Left', 'Top'])).length(4),
         xray: z.boolean(),
-        selected: id,
+        selected: z.union([id, z.literal('')]),
+        hidden: z.array(id).max(769).optional(),
       })
       .refine((v) => v.focus === null || v.focus < (v.layout === 'grid' ? 4 : 2))
       .optional(),

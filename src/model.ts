@@ -36,6 +36,7 @@ export type Device = {
 export type Anchor = { id: string; name: string; parent: string; at: Vec }
 export type End = { device: string; port: string }
 export type Cable = {
+  bend?: 'elbow' | 'ellipse'
   id: string
   name: string
   from: End
@@ -61,6 +62,7 @@ export type WorkspaceSettings = {
   views: View[]
   xray: boolean
   selected: string
+  hidden?: string[]
 }
 export type Project = {
   workspace?: WorkspaceSettings
@@ -71,12 +73,14 @@ export type Project = {
   cables: Cable[]
   diagram: Record<string, [number, number]>
 }
-export type View = 'Front' | 'Back' | 'Side' | 'Perspective'
+export type View = 'Front' | 'Back' | 'Side' | 'Left' | 'Top' | 'Perspective'
 export type Layout = 'single' | 'columns' | 'rows' | 'grid'
 // desk origin is centre of top surface. floor origin directly below it. Parent 'desk', 'floor' or device ID.
 // Primary arm rotates around local Y by desk.angle. Secondary arms can override it. Its children and anchors inherit rotation.
 export type WorkspaceProps = {
   project: Project
+  hidden?: string[]
+  animating?: boolean
   selected: string
   onSelect: (id: string) => void
   onChange: (project: Project, transient?: boolean) => void
