@@ -3,6 +3,8 @@ import type {Anchor,Cable,Device,Port,Project,Vec} from './model'
 import {useState} from 'react'
 import {attachment,reparent} from './anchors'
 import ClipDialog from './ClipDialog'
+import {angleFor,setAngle,atWorst,poseLabel} from './arms'
+import {CableRatings,PortRatings} from './Ratings'
 import {analyze} from './analysis'
 import {measure,world} from './geometry'
 import {Field,Glyph,Parent,Vector,deviceName,endpoint,metres,mm,statuses,type Editor} from './ui'
@@ -45,10 +47,10 @@ function CablePanel({p,c,edit,select}:Change&{c:Cable}){
  <h3>Longest checked route</h3>
  <div className="row"><strong>{metres(m.worst)}</strong><span className={'badge '+m.status}>{statuses[m.status]}</span></div>
  {m.status==='short'&&c.length!==null&&<div className="row short"><span>Physical shortfall</span><b>{mm(m.worst-c.length)}</b></div>}
- <p>At {mm(m.height)} desk height and {m.angle}° arm rotation.</p>
+ <p>Desk {mm(m.height)} · {poseLabel(p,m)}</p>
  <div className="row"><span>With slack</span><b>{mm(m.worst+c.slack)}</b></div>
  {m.margin!==null&&<div className="row"><span>{m.margin<0?'Gap to target':'Spare length'}</span><b>{mm(Math.abs(m.margin))}</b></div>}
- <button className="outline wide" onClick={()=>edit({...p,desk:{...p.desk,height:m.height,angle:m.angle}})}>Show worst pose</button>
+ <button className="outline wide" onClick={()=>edit(atWorst(p,m))}>Show worst pose</button>
  </section>
  <section><div className="row"><h3>Route · {c.anchors.length} anchors</h3><button title="Add clip" disabled={c.anchors.length>=128} onClick={()=>add(true)}><Plus/>Clip</button></div>
  {adding&&<ClipDialog p={p} c={c} close={()=>add(false)} save={next=>{update(next);add(false)}}/>}
@@ -59,7 +61,7 @@ function CablePanel({p,c,edit,select}:Change&{c:Cable}){
  <Vector value={a.at} commit={at=>anchor(a,{at})}/>
  <div className="row"><span>Offset · mm</span><button disabled={!i} title="Move earlier" onClick={()=>swap(i,i-1)}><ArrowUp/></button><button disabled={i===c.anchors.length-1} title="Move later" onClick={()=>swap(i,i+1)}><ArrowDown/></button><button title="Remove clip" onClick={()=>update({anchors:c.anchors.filter(x=>x!==a)})}><X/></button></div></details>)}
  <p>Sampled estimate. Segments run straight between anchors. Clearance and bend radius are unchecked.</p></section>
- <section><h3>Connection checks</h3>{analyze(p,c).issues.map((i,k)=><p className={i.level==='conflict'?'danger':''} key={k}>{i.message}</p>)}<p>Signal modes, data rate and power are unverified.</p><Field label="Cable name" value={c.name} commit={name=>update({name})}/><button className="danger wide" onClick={()=>{edit({...p,cables:p.cables.filter(x=>x!==c)});select('desk')}}><Unplug/>Disconnect</button></section></>
+ <CableRatings p={p} c={c} update={update}/><section><h3>Connection checks</h3>{analyze(p,c).issues.map((i,k)=><p className={i.level==='conflict'?'danger':''} key={k}>{i.message}</p>)}{!analyze(p,c).issues.length&&<p>No known port conflict.</p>}<Field label="Cable name" value={c.name} commit={name=>update({name})}/><button className="danger wide" onClick={()=>{edit({...p,cables:p.cables.filter(x=>x!==c)});select('desk')}}><Unplug/>Disconnect</button></section></>
 }
 function DevicePanel({p,edit,d,select,connect}:Change&{d:Device;connect:(id:string,port:string)=>void}){
  const update=(data:Partial<Device>)=>edit({...p,devices:p.devices.map(x=>x===d?{...d,...data}:x)})
@@ -68,7 +70,7 @@ function DevicePanel({p,edit,d,select,connect}:Change&{d:Device;connect:(id:stri
  return <><section><Field label="Name" value={d.name} commit={name=>update({name})}/>
  <Parent p={p} parent={d.parent} exclude={d} change={parent=>update({parent,at:attachment(p,d,parent)})}/>
  <h3>Local position · mm</h3><Vector value={d.at} commit={at=>update({at})}/>
- {d.kind==='arm'&&<Field label="Arm rotation" unit="°" min={-60} max={60} value={p.desk.angle} commit={s=>edit({...p,desk:{...p.desk,angle:+s}})}/>}
+ {d.kind==='arm'&&<Field label="Arm rotation" unit="°" min={-60} max={60} value={angleFor(p,d.id)} commit={s=>edit(setAngle(p,d.id,+s))}/>}
  <h3>Dimensions · mm</h3><Vector min={1} value={d.size} labels={axes} commit={size=>update({size,ports:d.ports.map(s=>({...s,at:s.at.map((n,i)=>n*size[i]/d.size[i]) as Vec}))})}/>
  <p>{d.profile} · Approximate shape and ports. Verify measurements before buying.</p>
  {d.sources?.map((s,i)=><a href={s} key={i} target="_blank" rel="noreferrer">Source {i+1} </a>)}</section>
@@ -78,8 +80,9 @@ function DevicePanel({p,edit,d,select,connect}:Change&{d:Device;connect:(id:stri
  return <details key={s.id}><summary>{s.name} <span className="mono">{links.map(c=>c.id).join(', ')||s.role}</span></summary>
  <Field label="Label" value={s.name} commit={name=>port(s,{name})}/><Field label="Connector" value={s.connector} commit={connector=>port(s,{connector})}/>
  <label className="field">Role<select value={s.role} onChange={e=>port(s,{role:e.target.value as Port['role']})}>{['in','out','both','unknown'].map(x=><option key={x}>{x}</option>)}</select></label>
- <Vector value={s.at} commit={at=>port(s,{at})}/>
+ <Vector value={s.at} commit={at=>port(s,{at})}/><PortRatings port={s} update={change=>port(s,change)}/>
  {links.length?links.map(c=><button key={c.id} onClick={()=>select(c.id)}>{c.id} · {c.name}<MoveRight/></button>):<div className="row"><button onClick={()=>connect(d.id,s.id)}>Connect<MoveRight/></button><button title="Remove port" onClick={()=>update({ports:d.ports.filter(x=>x!==s)})}><Trash2/></button></div>}</details>})}
- <p>Supported modes, data rate and power are unknown.</p></section>
- <section>{bound?<p>Detach equipment, clips and cables before removing this device.</p>:<button className="danger" onClick={()=>{const diagram={...p.diagram};delete diagram[d.id];edit({...p,devices:p.devices.filter(x=>x!==d),diagram});select('desk')}}><Trash2/>Remove device</button>}</section></>
+ <p>Enter only confirmed ratings. Leave unverified values blank.</p></section>
+ <section>{bound?<p>Detach equipment, clips and cables before removing this device.</p>:<button className="danger" onClick={()=>{const diagram={...p.diagram};delete diagram[d.id];const devices=p.devices.filter(x=>x!==d); const primary=devices.find(x=>x.kind==='arm')
+ edit({...p,devices,diagram,desk:{...p.desk,angle:primary?angleFor(p,primary.id):0}});select('desk')}}><Trash2/>Remove device</button>}</section></>
 }

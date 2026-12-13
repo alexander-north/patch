@@ -34,6 +34,7 @@ button.dark:hover:not(:disabled),button.toast:hover{background:#40463d}
 .filename{font-size:14px;letter-spacing:-.3px;font-weight:590;min-width:0}
 .fileline .entry{min-width:0}
 .version small{color:var(--sub);font-size:10px;font-weight:400}
+.filename svg{color:var(--sub)}
 .filename span,.entry span{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .header .outline,.header .dark{height:33px;padding-inline:14px}
 .sep{margin:0 6px;width:1px;height:19px;background:var(--border)}
@@ -77,6 +78,7 @@ button.dark:hover:not(:disabled),button.toast:hover{background:#40463d}
 .read b,.reach strong,.inspector strong{font:500 16px var(--mono)}
 .read span{font-size:10px}
 .arm{margin-top:8px;border-top:1px solid #eeeee7;padding-top:8px}
+.arm-select{font-size:11px;font-weight:600;width:100%;border:0;background:none;color:var(--sub);padding:0;cursor:pointer}
 .arm b{font-size:14px}
 .arm input{accent-color:#676e60}
 .arm button{width:88px}
@@ -130,4 +132,4 @@ dialog::backdrop{background:#272b244a;backdrop-filter:blur(2px)}
 @media(max-width:1150px){.panel{width:203px}.inspector{width:257px}.motion{padding:10px 12px}.header,.toolbar{padding:0 10px}.entry{gap:7px}.hint{display:none}}
 @media(max-width:980px){.library{position:absolute;left:0;inset-block:0;z-index:5;box-shadow:6px 6px 24px #262b211a;width:230px}}
 @media(max-width:780px){.inspector{position:absolute;right:0;inset-block:0;z-index:5;box-shadow:-6px 6px 24px #262b211a;width:min(290px,85vw)}.rev,.status .grow+span,.status span:last-child,.header .dark span,.sep{display:none}.toolbar,.header{gap:2px}.tabs{margin-left:2px}.tabs button{padding-inline:7px}.app{grid-template-rows:49px 42px minmax(0,1fr) 30px}.brand{padding-right:4px;margin-right:1px;border:0;font-size:18px}.brand svg{width:23px}.header .outline,.header .dark{padding:5px 9px}.filename{font-size:12px;padding-inline:4px}.header button{gap:4px}.tabs button{font-size:0;gap:0}.toolbar button{padding-inline:5px}.icon,.group button{width:26px}.motion{padding:6px 12px}}
-@media(max-width:470px){.brand{font-size:0;gap:0}.header .icon{width:23px}.status{padding:0 5px}.toolbar{padding-inline:5px}.group{gap:0}.toolbar .grow{flex:1}.tabs button{padding-inline:5px}.tiles{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:470px){.brand{font-size:0;gap:0}.header .help,.filename svg:first-child{display:none}.header .icon{width:23px}.status{padding:0 5px}.toolbar{padding-inline:5px}.group{gap:0}.toolbar .grow{flex:1}.tabs button{padding-inline:5px}.tiles{grid-template-columns:repeat(2,1fr)}}

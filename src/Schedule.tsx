@@ -1,3 +1,4 @@
+import {angleFor,atWorst,poseLabel} from './arms'
 import type { ReactNode } from 'react'
 import type { Cable, End, Project } from './model'
 import { ANGLE_STEP, measure } from './geometry'
@@ -88,7 +89,7 @@ function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
     <div className="ps-meta">
       <span>{p.cables.length} {p.cables.length === 1 ? 'run' : 'runs'}</span>
       <span>Desk {number(p.desk.min)}–{number(p.desk.max)} mm</span>
-      <span>Now {number(p.desk.height)} mm · {number(p.desk.angle)}°</span>
+      <span>Now {number(p.desk.height)} mm · {p.devices.filter(d=>d.kind==='arm').map(d=>d.id+' '+angleFor(p,d.id)+'°').join(' · ')}</span>
     </div>
     <div className="ps-scroll">
       <table className="ps-table ps-list">
@@ -121,7 +122,7 @@ function ScheduleTable(props: ScheduleProps & {rows:Row[]}) {
               <td/>
               <td colSpan={6}>
                 {Number.isFinite(m.worst) ? <>
-                  Peak at {number(m.height)} mm · {number(m.angle)}° &nbsp; / &nbsp;
+                  Peak at {number(m.height)} mm · {poseLabel(p,m)} &nbsp; / &nbsp;
                   Allow {metres(m.worst+c.slack)} m with slack
                 </> : 'Route incomplete'}
                 <Requirements p={p} c={c}/>
@@ -158,7 +159,7 @@ function movement(p:Project,parent:string) {
 function RouteCard({row, ...props}: ScheduleProps & {row: Row}) {
   const {c,m}=row
   const project=props.project
-  const posed={...project,desk:{...project.desk,height:m.height,angle:m.angle}}
+  const posed=atWorst(project,m)
   function socket(end:End) {
     const {label,at}=endpoint(project,end)
     return {name:label,parent:end.device,at}
@@ -169,7 +170,7 @@ function RouteCard({row, ...props}: ScheduleProps & {row: Row}) {
       <div className="ps-top">
         <CableId cable={c} {...props}/>
         <strong>{c.name}</strong>
-        <span>{number(m.height)} mm · {number(m.angle)}° · {metres(m.worst)} m</span>
+        <span>{number(m.height)} mm · {poseLabel(project,m)} · {metres(m.worst)} m</span>
       </div>
       {Number.isFinite(m.worst) && <div className="ps-views">
         {(['Front','Side'] as const).map(plane => <div key={plane}>

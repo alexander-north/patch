@@ -34,3 +34,17 @@ export function Connect({p,from,to,done,close}:{p:Project;from?:End;to?:End;done
  {issues.map((v,i)=><p key={i} className={v.level==='conflict'?'danger':''}>{v.message}</p>)}
  <button className="primary wide" disabled={!result||issues.some(i=>i.level==='conflict')}>Connect cable <MoveRight/></button></form>}</Modal>
 }
+export function Guide({close}:{close:()=>void}){
+ return <Modal title="Working with Patch" close={close}>
+ <h3>Try the sample</h3>
+ <p>Select C01, press Extend and watch the gap. Change Installed to 3 m and press Enter, or turn on X-ray and drag clip 2 along the tray. Show worst pose sets the desk and arms to the longest sampled route.</p>
+ <h3>Place equipment</h3>
+ <p>Open the desk name to start a new desk. Add equipment accepts a list or a stock shape. Drag in the three-quarter view to place an item. Front and back adjust width, side adjusts depth. Drag empty space to pan, scroll to zoom.</p>
+ <h3>Wire and route</h3>
+ <p>Drag between ports in Schematic, or use Connect ports. Moving a symbol leaves its physical position unchanged. Double-click a drawn cable in Workspace or choose + Clip to add a route point. Set its attachment in the inspector.</p>
+ <h3>Save and print</h3>
+ <p>Sign in, then save with Ctrl+S. Open the desk name to rename, reopen or review revisions. Blueprint prints the displayed revision or your current draft. Verify actual size with the reference line.</p>
+ <h3>Shortcuts</h3>
+ <p>Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen this guide.</p>
+ </Modal>
+}

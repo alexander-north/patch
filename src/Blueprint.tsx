@@ -3,6 +3,7 @@ import {Printer} from 'lucide-react'
 import type {Project,View} from './model'
 import {WorkspaceSheet} from './Workspace'
 import {WiringSheet} from './Schematic'
+import {atWorst,angleFor,poseLabel} from './arms'
 import {measure} from './geometry'
 import Schedule,{type ScheduleSheet} from './Schedule'
 import {mm} from './ui'
@@ -20,7 +21,7 @@ export default function Blueprint({p,revision,selected,select,initial}:{p:Projec
  const cable=p.cables.find(c=>c.id===selected)??p.cables[0]
  const m=cable&&measure(p,cable)
  const [critical,pose]=useState(false)
- const sample=m&&critical?{...p,desk:{...p.desk,height:m.height,angle:m.angle}}:p
+ const sample=m&&critical?atWorst(p,m):p
  const desk=sample.desk
  const content=chosen.filter((v):v is ScheduleSheet=>v!=='workspace'&&v!=='wiring').sort((a,b)=>names.indexOf(a)-names.indexOf(b))
  return <div className="blueprint">
@@ -36,9 +37,9 @@ export default function Blueprint({p,revision,selected,select,initial}:{p:Projec
  {!chosen.length&&<p>Choose a sheet to preview.</p>}
  {chosen.includes('workspace')&&<div className="ps-packet"><section className="ps-sheet">
  <div className="ps-heading"><div><div className="ps-code">Patch / {p.name}</div><h2>Workspace</h2></div><span className="ps-code">{revision?'Rev '+revision:'Draft'}</span></div>
- <div className="ps-meta"><span>Desk {desk.width} × {desk.depth} × {desk.thickness} mm</span><span>Travel {desk.min}–{desk.max} mm</span><span>Pose {mm(desk.height)} / {desk.angle}°</span></div>
+ <div className="ps-meta"><span>Desk {desk.width} × {desk.depth} × {desk.thickness} mm</span><span>Travel {desk.min}–{desk.max} mm</span><span>Pose {mm(desk.height)} {sample.devices.filter(d=>d.kind==='arm').map(d=>' / '+d.id+' '+angleFor(sample,d.id)+'°')}</span></div>
  <div className={'print-views '+(angles.length===1?'one':angles.length===2?'two':'')}>{angles.map(v=><figure key={v}><WorkspaceSheet project={sample} view={v} selected={cable?.id}/><figcaption>{name(v)}</figcaption></figure>)}</div>
- {m&&<p>{cable.id} · {cable.name} · Longest sampled route {mm(m.worst)} at {mm(m.height)} and {m.angle}°. Heavy line marks the selected cable. Dimensions in mm.</p>}
+ {m&&<p>{cable.id} · {cable.name} · Longest sampled route {mm(m.worst)} at {mm(m.height)} · {poseLabel(p,m)}. Heavy line marks the selected cable. Dimensions in mm.</p>}
  <div className="print-index">{p.devices.map(d=><div key={d.id}><b>{d.id}</b> {d.name}</div>)}</div></section></div>}
  {chosen.includes('wiring')&&<WiringSheet project={p} revision={revision}/>}
  <Schedule project={p} revision={revision} onSelect={select} selected={selected} sheets={content}/>
