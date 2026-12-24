@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'))
 const sections = [
-  'Patch · Third-party notices\n\nOriginal Patch materials are proprietary. The following third-party materials remain under their own licenses.',
+  'Patch · Third-party notices\n\nPatch is released under the MIT license. The following third-party materials remain under their own licenses.',
 ]
 for (const [folder, pkg] of Object.entries(packages)) {
   if (!folder || pkg.dev) continue
