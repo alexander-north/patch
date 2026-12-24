@@ -1,3 +1,4 @@
+import { motion } from './motion'
 import { memo, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -270,7 +271,7 @@ function Gallery({ home }: { home: HomeProps }) {
     <>
       <div className="desk-gallery">
         {files.slice(0, limit).map((file) => (
-          <article key={file.id + '-' + file.revision}>
+          <article key={file.id}>
             <button className="desk-card" onClick={() => home.openProject(file)}>
               <Thumbnail file={file} enqueue={enqueue} />
               <span className="desk-caption">
@@ -283,6 +284,7 @@ function Gallery({ home }: { home: HomeProps }) {
             <CardActions home={home} file={file} />
           </article>
         ))}
+
         <article>
           <button className="desk-card studio-sample" onClick={home.sample}>
             <span className="desk-preview">
@@ -297,7 +299,7 @@ function Gallery({ home }: { home: HomeProps }) {
         </article>
       </div>
       {files.length > limit && (
-        <button className="outline desk-more" onClick={() => setLimit(limit + 12)}>
+        <button className="outline desk-more" onClick={() => motion(() => setLimit(limit + 12))}>
           Load more projects
         </button>
       )}

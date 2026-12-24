@@ -2,7 +2,7 @@ import SavedEquipment from './SavedEquipment'
 import { makeDevices } from './modelList'
 import Catalogue from './Catalogue'
 import { useState } from 'react'
-import { MoveRight } from 'lucide-react'
+import { MoveRight, ArrowDownUp } from 'lucide-react'
 import { analyze, resolveEnd } from './analysis'
 import { EndpointPicker } from './EndpointPicker'
 import { endpoints, firstPort, sameEnd } from './ports'
@@ -65,7 +65,7 @@ export function Connect({
   done: (c: Cable) => void
   close: () => void
 }) {
-  const [a, setA] = useState(() => from ?? firstPort(p, selected))
+  const [a, setA] = useState<End | undefined>(() => from ?? firstPort(p, selected))
   const [b, setB] = useState(to)
   const [length, set] = useState('2.5')
   const result =
@@ -105,6 +105,17 @@ export function Connect({
           {occupied && (
             <p className="danger">This port is used by {occupied}. Choose a free starting port.</p>
           )}
+          <button
+            className="outline wide"
+            type="button"
+            onClick={() => {
+              setA(b)
+              setB(a)
+            }}
+          >
+            <ArrowDownUp />
+            Swap endpoints
+          </button>
           <EndpointPicker p={p} value={b} label="To" other={a} change={setB} />
           <label className="field">
             Installed length · metres
@@ -118,7 +129,10 @@ export function Connect({
               max={10000}
             />
           </label>
-          <p>Check direction and connectors before installing. Signal support is unverified.</p>
+          <p>
+            Choose either end first. Input and output roles determine signal direction. Check support
+            before installing.
+          </p>
           {issues.map((v, i) => (
             <p key={i} className={v.level === 'conflict' ? 'danger' : ''}>
               {v.message}
@@ -144,8 +158,9 @@ export function Guide({ close }: { close: () => void }) {
       <h3>Place equipment</h3>
       <p>
         Choose Patch for all projects. Drag items in Top-down or Three-quarter. Pull the desktop or the
-        double arrow to lift it. Drag the circular handle to rotate an arm. Click empty space to deselect
-        or drag to pan. Scroll to zoom.
+        double arrow to lift it. Select a monitor to swivel it with the arc or turn it with the corner
+        button. Drag the grip on the shaft to raise or lower the display. Select an empty arm to attach a
+        monitor. Click empty space to deselect or drag to pan. Scroll to zoom.
       </p>
       <h3>Wire and route</h3>
       <p>
@@ -162,8 +177,9 @@ export function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Shortcuts</h3>
       <p>
-        Ctrl+C copies a device. Ctrl+V adds an independent copy. Delete removes the selection. Ctrl+Z
-        undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ? to reopen this guide.
+        Ctrl+C copies a device and its attached children. Ctrl+V adds an independent copy. Delete removes
+        the selection. Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ?
+        to reopen this guide.
       </p>
       <div className="row">
         <span className="mono">Build {import.meta.env.PATCH_BUILD}</span>

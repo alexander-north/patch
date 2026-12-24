@@ -1,5 +1,5 @@
 import type { Cable, Device, End, Project, Vec } from './model'
-import { angleFor } from './arms'
+import { angleFor, swivels } from './arms'
 
 export type Reach = 'short' | 'tight' | 'fits' | 'unknown'
 export type Measurement = {
@@ -41,7 +41,7 @@ function frame(
     const device = p.devices.find((d) => d.id === parent)
     if (!device || chain.some((s) => s.device === device)) return
     let joint = joints.get(device.id)
-    if (device.kind === 'arm' && !joint) {
+    if (swivels(device) && !joint) {
       const start = rotation(angleFor(p, device.id))
       joint = { id: device.id, start, turn: start, links: [] }
       joints.set(device.id, joint)
@@ -284,7 +284,7 @@ export function measure(p: Project, c: Cable): Measurement {
     worst,
     height,
     angle,
-    ...(primary ? { angles } : {}),
+    ...(primary || active.length ? { angles } : {}),
     status,
     margin,
     currentStatus,

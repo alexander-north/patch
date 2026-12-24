@@ -7,6 +7,8 @@ import { Hono } from 'hono'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import api, { type Bindings } from '../worker/api'
 import lookup from '../worker/lookup'
+import { example } from '../src/example'
+import { slide } from '../src/mounts'
 import type { Project } from '../src/model'
 
 // Execute the production migration and queries in SQLite, adapting only D1's result shape.
@@ -329,6 +331,33 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     revision: 2,
     project: update,
   })
+})
+
+test('historical save as a copy preserves display mounts, ratings, forwarding and private ownership', async (t) => {
+  const { request, login } = await setup(t)
+  const owner = await login()
+  const other = await login('other')
+  const list = '/api/projects'
+  const p = example()
+  const q = slide(p, p.devices[0], 318)
+  q.cables[0].needs = { mode: '3840 × 2160', refreshHz: 144, depthBpc: 10, compression: 'DSC' }
+  q.devices.find((d) => d.id === 'D01')!.ports[1].forwardsTo = { port: 'p1', hubStages: 2 }
+  const saved = await request(list, owner, 'POST', { project: q })
+  assert.equal(saved.status, 201)
+  const { id } = (await saved.json()) as { id: string }
+  const target = list + '/' + id
+  assert.equal((await request(target, owner, 'PUT', { revision: 1, project: p })).status, 200)
+  const old = (await (await request(target + '?revision=1', owner)).json()) as { project: Project }
+  assert.deepEqual(old.project, q)
+  const copy = (await (await request(list, owner, 'POST', { project: old.project })).json()) as {
+    id: string
+    revision: number
+  }
+  assert.notEqual(copy.id, id)
+  assert.equal(copy.revision, 1)
+  assert.equal((await request(list + '/' + copy.id, other)).status, 404)
+  assert.deepEqual(await (await request(target, owner)).json(), { id, revision: 2, project: p })
+  assert.deepEqual(await (await request(list + '/' + copy.id, owner)).json(), { ...copy, project: q })
 })
 
 test('server rejects broken geometry, unknown fields, bad links, dangling endpoints and oversize documents', async (t) => {
