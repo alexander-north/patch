@@ -164,6 +164,8 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     ref.current?.showModal()
+    // React focuses autoFocus elements before the dialog opens, so do it here.
+    ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
   }, [])
   return (
     <dialog

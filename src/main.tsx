@@ -101,6 +101,7 @@ function App() {
     kind: 'New project' | 'Duplicate' | 'Rename'
     name: string
   }>()
+  const [doomed, condemn] = useState<FileRow>()
   const copied = useRef<Device[] | undefined>(undefined)
   const [busy, wait] = useState(false)
   const [files, list] = useState<FileRow[]>([])
@@ -431,6 +432,24 @@ function App() {
       tell(duplicate ? 'Copy saved' : 'Project renamed')
     })
   }
+  function deleteProject(file: FileRow) {
+    run(async () => {
+      await request('/api/projects/' + file.id, 'DELETE', { revision: file.revision })
+      if (saved?.id === file.id) {
+        // Unsaved edits outlive the project and save as a new one.
+        returned(dirty)
+        if (!dirty) {
+          past.current = []
+          future.current = []
+        }
+        setSaved(undefined)
+      }
+      motion(() => list((rows) => rows.filter((row) => row.id !== file.id)))
+      refresh()
+      open('')
+      tell('Project deleted')
+    })
+  }
   function logout() {
     if (dirty && !confirm('Sign out and discard unsaved edits?')) return
     run(async () => {
@@ -624,6 +643,10 @@ function App() {
           history={versionsFor}
           duplicate={(f) => nameProject('Duplicate', f)}
           rename={(f) => nameProject('Rename', f)}
+          remove={(f) => {
+            condemn(f)
+            open('delete')
+          }}
           draftName={dirty ? p.name : undefined}
           resume={() => {
             browse(false)
@@ -983,7 +1006,7 @@ function App() {
             <label className="field">
               Project name
               <input
-                autoFocus
+                data-autofocus
                 maxLength={256}
                 placeholder="Untitled desk"
                 value={action.name}
@@ -999,6 +1022,21 @@ function App() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {dialog === 'delete' && doomed && (
+        <Modal title="Delete project?" close={close}>
+          <p className="delete-project">
+            This permanently deletes <b>{doomed.name}</b> and all its revisions. This cannot be undone.
+          </p>
+          <div className="row">
+            <button data-autofocus onClick={close}>
+              Cancel
+            </button>
+            <button className="primary danger" disabled={busy} onClick={() => deleteProject(doomed)}>
+              Delete
+            </button>
+          </div>
         </Modal>
       )}
       {dialog === 'help' && <Guide close={close} />}

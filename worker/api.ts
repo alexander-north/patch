@@ -1,7 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import auth, { getUser, type AppEnv } from './auth'
-import { createSchema, updateSchema } from './project'
+import { createSchema, deleteSchema, updateSchema } from './project'
 
 export { getUser, type Bindings } from './auth'
 
@@ -33,7 +33,7 @@ projects.use('*', async (c, next) => {
   if (!user) return c.json({ error: 'Sign in to access your projects.' }, 401)
   c.set('owner', user.id)
   if (
-    ['POST', 'PUT'].includes(c.req.method) &&
+    ['POST', 'PUT', 'DELETE'].includes(c.req.method) &&
     c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
   ) {
     return c.json({ error: 'Expected JSON.' }, 415)
@@ -141,6 +141,37 @@ projects.put('/:id', async (c) => {
     .first()
   if (!owned) return c.json(missing, 404)
   return c.json({ error: 'A newer revision exists. Reopen it or save a separate copy.' }, 409)
+})
+
+projects.delete('/:id', async (c) => {
+  const parsed = deleteSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json({ error: 'Select a project revision to delete.' }, 400)
+  const id = c.req.param('id')
+  const owner = c.get('owner')
+  const db = c.env.DB
+  // The confirmation is valid only while the displayed revision is current. The
+  // project row goes in the same transaction, once none of its revisions remain.
+  const [, removed] = await db.batch([
+    db
+      .prepare(
+        `DELETE FROM revisions WHERE project_id=(SELECT id FROM projects WHERE id=? AND user_id=?)
+        AND ?=(SELECT MAX(revision) FROM revisions WHERE project_id=?)`,
+      )
+      .bind(id, owner, parsed.data.revision, id),
+    db
+      .prepare(
+        `DELETE FROM projects WHERE id=? AND user_id=?
+        AND NOT EXISTS (SELECT 1 FROM revisions WHERE project_id=projects.id)`,
+      )
+      .bind(id, owner),
+  ])
+  if (removed.meta.changes) return c.json({ ok: true })
+  const owned = await db
+    .prepare('SELECT id FROM projects WHERE id=? AND user_id=?')
+    .bind(id, owner)
+    .first()
+  if (!owned) return c.json(missing, 404)
+  return c.json({ error: 'This project changed. Refresh your projects before deleting it.' }, 409)
 })
 
 api.route('/api/projects', projects)

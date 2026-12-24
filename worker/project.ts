@@ -152,6 +152,6 @@ export const projectSchema = z
   .refine(coherent, 'Check device, port and cable references.') satisfies z.ZodType<Project>
 
 export const createSchema = z.strictObject({ project: projectSchema })
-export const updateSchema = createSchema.extend({
-  revision: z.int().positive().max(2147483646),
-})
+const revision = z.int().positive().max(2147483646)
+export const updateSchema = createSchema.extend({ revision })
+export const deleteSchema = z.strictObject({ revision })

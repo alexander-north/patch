@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   UserRound,
 } from 'lucide-react'
 import { publicDesks, type DeskExample } from './publicDesks'
@@ -40,6 +41,7 @@ export type HomeProps = AccountProps & {
   history: FileAction
   duplicate: FileAction
   rename: FileAction
+  remove: FileAction
   draftName?: string
   resume?: () => void
   blocked?: boolean
@@ -255,6 +257,10 @@ function CardActions({ file, home }: { file: FileRow; home: HomeProps }) {
           <button onClick={() => act(home.history)}>
             <History />
             Revision history
+          </button>
+          <button className="danger" onClick={() => act(home.remove)}>
+            <Trash2 />
+            Delete
           </button>
         </div>
       )}

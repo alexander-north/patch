@@ -38,8 +38,10 @@ function database(sql: DatabaseSync) {
     async batch(ops: { run: () => Promise<unknown> }[]) {
       sql.exec('BEGIN')
       try {
-        for (const op of ops) await op.run()
+        const results = []
+        for (const op of ops) results.push(await op.run())
         sql.exec('COMMIT')
+        return results
       } catch (e) {
         sql.exec('ROLLBACK')
         throw e
@@ -331,6 +333,40 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     revision: 2,
     project: update,
   })
+})
+
+test('delete needs the owner, this site and the current revision, then removes only that project', async (t) => {
+  const { request, login, sql } = await setup(t)
+  const list = '/api/projects'
+  const owner = await login()
+  const other = await login('second')
+  const add = async (cookie: string) =>
+    list + '/' + ((await (await request(list, cookie, 'POST', { project })).json()) as { id: string }).id
+  const target = await add(owner)
+  const kept = await add(owner)
+  const foreign = await add(other)
+  assert.equal((await request(target, owner, 'PUT', { revision: 1, project })).status, 200)
+  const current = { revision: 2 }
+  assert.equal((await request(target, '', 'DELETE', current)).status, 401)
+  assert.equal(
+    (await request(target, owner, 'DELETE', current, 'https://elsewhere.example')).status,
+    403,
+  )
+  assert.equal((await request(target, other, 'DELETE', current)).status, 404)
+  assert.equal((await request(target, owner, 'DELETE', {})).status, 400)
+  assert.equal((await request(target, owner, 'DELETE', { revision: 1 })).status, 409)
+  assert.equal((await request(target + '?revision=1', owner)).status, 200)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM revisions').get()?.n, 4)
+
+  assert.equal((await request(target, owner, 'DELETE', current)).status, 200)
+  for (const path of [target, target + '?revision=1', target + '/revisions'])
+    assert.equal((await request(path, owner)).status, 404)
+  assert.equal((await request(target, owner, 'DELETE', current)).status, 404)
+  assert.equal((await request(target, owner, 'PUT', { revision: 2, project })).status, 404)
+  assert.equal((await request(kept, owner)).status, 200)
+  assert.equal((await request(foreign, other)).status, 200)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM projects').get()?.n, 2)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM revisions').get()?.n, 2)
 })
 
 test('historical save as a copy preserves display mounts, ratings, forwarding and private ownership', async (t) => {
