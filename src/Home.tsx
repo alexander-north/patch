@@ -12,7 +12,7 @@ import {
   RefreshCw,
   UserRound,
 } from 'lucide-react'
-import { example } from './example'
+import { publicDesks, type DeskExample } from './publicDesks'
 import { path, projection, surfaces } from './drawing'
 import { cableLine } from './geometry'
 import { stock } from './stock'
@@ -35,7 +35,7 @@ export type HomeProps = AccountProps & {
   refresh: () => void
   refreshing?: boolean
   create: () => void
-  sample: () => void
+  sample: (desk: DeskExample) => void
   openProject: FileAction
   history: FileAction
   duplicate: FileAction
@@ -81,7 +81,6 @@ export function Account({ userId, ready, busy, login, logout, accountName }: Acc
   )
 }
 
-const sampleProject = example()
 const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 // Use the same solids, cable positions and linework as the editor. Restrict the
@@ -269,40 +268,59 @@ function Gallery({ home }: { home: HomeProps }) {
   const files = home.ready && home.userId ? home.files : []
   return (
     <>
-      <div className="desk-gallery">
-        {files.slice(0, limit).map((file) => (
-          <article key={file.id}>
-            <button className="desk-card" onClick={() => home.openProject(file)}>
-              <Thumbnail file={file} enqueue={enqueue} />
-              <span className="desk-caption">
-                <b title={file.name}>{file.name}</b>
-                <small>
-                  {date.format(new Date(file.updatedAt))} · Rev {file.revision}
-                </small>
-              </span>
-            </button>
-            <CardActions home={home} file={file} />
-          </article>
-        ))}
-
-        <article>
-          <button className="desk-card studio-sample" onClick={home.sample}>
-            <span className="desk-preview">
-              <Drawing project={sampleProject} />
-            </span>
-            <span className="desk-caption">
-              <b>{sampleProject.name}</b>
-              <small>Start from example</small>
-            </span>
-            <ArrowUpRight />
-          </button>
-        </article>
-      </div>
+      {files.length > 0 && (
+        <div className="desk-gallery">
+          {files.slice(0, limit).map((file) => (
+            <article key={file.id}>
+              <button className="desk-card" onClick={() => home.openProject(file)}>
+                <Thumbnail file={file} enqueue={enqueue} />
+                <span className="desk-caption">
+                  <b title={file.name}>{file.name}</b>
+                  <small>
+                    {date.format(new Date(file.updatedAt))} · Rev {file.revision}
+                  </small>
+                </span>
+              </button>
+              <CardActions home={home} file={file} />
+            </article>
+          ))}
+        </div>
+      )}
       {files.length > limit && (
         <button className="outline desk-more" onClick={() => motion(() => setLimit(limit + 12))}>
           Load more projects
         </button>
       )}
+      <section className="public-desks" aria-labelledby="examples">
+        <div className="example-heading">
+          <h2 id="examples">Public examples</h2>
+          <small>Open a copy to edit. Your changes stay private.</small>
+        </div>
+        <div className="desk-gallery">
+          {publicDesks.map((desk) => (
+            <article key={desk.slug}>
+              <a
+                className="desk-card"
+                href={'#' + desk.slug}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+                  event.preventDefault()
+                  home.sample(desk)
+                }}
+              >
+                <span className="desk-preview">
+                  <Drawing project={desk.project} />
+                </span>
+                <span className="desk-caption">
+                  <b>{desk.project.name}</b>
+                  <small>{desk.detail}</small>
+                </span>
+                <ArrowUpRight />
+              </a>
+            </article>
+          ))}
+        </div>
+      </section>
     </>
   )
 }
@@ -327,7 +345,7 @@ export function Home(props: HomeProps) {
               {!ready
                 ? 'Loading…'
                 : userId
-                  ? 'Private to your account'
+                  ? 'Your saved projects are private.'
                   : 'Sign in to save and reopen your desks.'}
             </small>
           </div>
