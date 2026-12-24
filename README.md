@@ -73,4 +73,4 @@ npm exec -- wrangler deploy
 4. Compare [build.json](https://patch.northstarsoftware.com/build.json) with `git rev-parse --short=10 HEAD`. A dirty build carries a `-dev` suffix. Check [health](https://patch.northstarsoftware.com/api/health), run the sample above, then sign in, save, sign out and reopen after signing in. Check that another identity cannot list or open the project. Verify paper scale on the target printer.
 5. If necessary, roll back to the recorded working Worker version in Cloudflare after confirming compatibility with the current schema and bindings. Retain D1 data. Use forward-compatible migrations and handle data repairs separately.
 
-See [product scope](spec.md), [original stack proposal](stack.md), [license](LICENSE) and [third-party notices](https://patch.northstarsoftware.com/notices.txt).
+See [product scope](spec.md), [implementation stack](stack.md), [license](LICENSE) and [third-party notices](https://patch.northstarsoftware.com/notices.txt).

@@ -38,34 +38,3 @@ Use white faces, dark silhouette edges and a few fine construction lines. Hide t
 Update motion and length estimates locally on each visible frame. Save the final state of a drag or animation. A height change should never trigger a lookup. Motion confined to the desk leaves cables with both endpoints and every anchor on the same rigid assembly unchanged.
 
 **Provider boundary.** A Perplexity account and server-side key are needed for live lookup. Send only the model query. Deduplicate repeated devices, limit signed-in requests and cap provider spending. Review before applying. A device profile can work without a photo, exact port coordinates or any generative rendering. Manual entry remains available without credentials.
-
-## Parallel ownership
-
-| Owner | Deliverable |
-| --- | --- |
-| Lead | Project document, renderer boundaries, integration, tickets, deployment and scope. |
-| A · Persistence | Identity, ownership, project save/load and revision handling. |
-| B · Catalogue | Model-list parsing, lookup, ambiguity review, source tracking and generic profiles. |
-| C · Schematic | Port editor, selection, connection editing and printable wiring map. |
-| D · Workspace | Stock shapes, fixed cameras, X-ray, desk animation, arm controls, anchor placement and projected workspace sheets. |
-| E · Calculations | Port traversal, pure length and pose calculations, compatibility checks, cable schedule and labels. |
-| Reviewer · Final quarter | Compare fixed and moving anchors, check multi-pane synchronization, unknown specifications, ownership, persistence and printed results. |
-
-The workspace has the heaviest workload. Start with a desk-to-floor cable and prove the motion in two panes. Let E supply the measurements and C own shared selection interactions. Add shapes and layouts after that first integrated pass.
-
-## GitHub workflow
-
-The lead owns shared types, dependencies, integration and deployment. At kickoff, agree on one small example document, identify shared files and assign one owner per area. Use a GitHub issue for each independent outcome.
-
-1. A worker claims the issue, creates a feature branch in its own Git worktree and makes incremental commits. Record decisions, blockers and changes that affect another worker in the issue.
-2. Open a linked pull request. Leave a short issue handoff covering what works, where to try it, any changed assumptions, known gaps and the branch or PR. Keep merges and ticket closure with the lead.
-3. The lead reads the handoff, checks the integrated build, resolves shared changes, merges while retaining the commit history and closes the issue after confirming the outcome.
-4. Bring in the reviewer once the app works end to end. The reviewer tries the deployed experience, records reproducible defects and checks fixes. Skip elaborate CI/CD and dedicated test infrastructure during the initial sprint.
-
-## First sprint
-
-1. Scaffold the project, make the first commit, agree on interfaces, open issues and assign tasks.
-2. Build in parallel, deploy early and integrate increments. Keep the primary workflow usable without optional providers.
-3. Connect sign-in, editing, persistence and output on the deployed app. Cut secondary controls before cutting the end-to-end workflow.
-4. Review the live product, including a fresh account, permissions, reload, edge cases, usability and print preview. Fix the highest-impact defects.
-5. Document deployment and local setup, record known gaps and push the final changes.

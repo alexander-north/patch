@@ -2,7 +2,7 @@
 
 **Plan the wiring, raise the desk and find the cable that comes up short before buying it.**
 
-Patch is a desk and cable planner for people with several displays, computers, hubs and peripherals. Its first version combines a port diagram, a measured 3D desk and a printable wiring packet. [Implementation stack and team plan](stack.md)
+Patch is a desk and cable planner for people with several displays, computers, hubs and peripherals. Its first version combines a port diagram, a measured 3D desk and a printable wiring packet. [Implementation stack](stack.md)
 
 ## The first session
 
@@ -75,8 +75,6 @@ Useful cases for expanding coverage include two displays attached to a WD22TB4 o
 Include project name, revision, measurements and a legend. Keep text readable in monochrome. Equipment inventories and a guided reconnection sequence can follow later.
 
 ## Delivery priorities
-
-**First sprint.** Sign in, save and reopen a small setup, place a stock desk, arm, monitor and tower, connect one anchored cable, animate desk travel, see the shortfall in linked views and print the schedule. Start with a pair of fixed cameras and the single-pane toggle. Protect this workflow if live lookup or broad device coverage slips.
 
 **Complete V1.** Include the four-pane grid and both splits, X-ray, arm rotation, live specification lookup with manual fallback, reusable device profiles, editable schematic, basic checks and the full print packet.
 
