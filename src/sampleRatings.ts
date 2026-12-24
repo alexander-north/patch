@@ -7,7 +7,7 @@ const display = {
   mode: '2560 × 1440',
   refreshHz: 60,
   depthBpc: 8,
-  compression: 'None',
+  compression: 'No DSC',
   displayNote: 'RGB',
 }
 // Earlier samples packed every display condition into two text fields.

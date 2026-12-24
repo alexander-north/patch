@@ -83,7 +83,7 @@ test('packed display samples split into separate fields on reopening, edited val
     mode: '2560 × 1440',
     refreshHz: 60,
     depthBpc: 8,
-    compression: 'None',
+    compression: 'No DSC',
     displayNote: 'RGB',
     sample: true,
   })
