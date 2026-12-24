@@ -74,3 +74,9 @@ npm exec -- wrangler deploy
 5. If necessary, roll back to the recorded working Worker version in Cloudflare after confirming compatibility with the current schema and bindings. Retain D1 data. Use forward-compatible migrations and handle data repairs separately.
 
 See [product scope](spec.md), [implementation stack](stack.md), [license](LICENSE) and [third-party notices](https://patch.northstarsoftware.com/notices.txt).
+
+### Request limits
+
+Patch uses [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) before database, sign-in and search work. The per-minute allowances for a client IP at each Cloudflare location are 180 API reads, 30 project writes and other authentication operations combined, 10 sign-in starts and 10 lookup requests. Login and lookup have independent counters. A rejected request returns 429 and a 60-second retry interval. A failed limiter call stops the operation with 503.
+
+These counters are approximate. Visitors behind one public IP share them. Static assets stay outside the middleware. Requests still invoke the Worker, so these limits protect downstream services but cannot preserve the account's daily Worker allowance. The separate database reservations remain authoritative for paid searches.

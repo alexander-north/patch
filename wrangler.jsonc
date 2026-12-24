@@ -27,5 +27,31 @@
   },
   "observability": {
     "enabled": false
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "PATCH_READS",
+      "namespace_id": "732401",
+      "simple": {
+        "limit": 180,
+        "period": 60
+      }
+    },
+    {
+      "name": "PATCH_WRITES",
+      "namespace_id": "732402",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    },
+    {
+      "name": "PATCH_SENSITIVE",
+      "namespace_id": "732403",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ]
 }
