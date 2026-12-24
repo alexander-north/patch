@@ -9,7 +9,8 @@ import { endpoints, firstPort, sameEnd } from './ports'
 import type { Device, End, Kind, Project, Cable } from './model'
 import { sampleCable } from './sampleRatings'
 import { cable, kinds, nextId, stock } from './example'
-import { Modal, Glyph } from './ui'
+import { LengthInput, Modal, Glyph } from './ui'
+import { unitName } from './units'
 export function Add({
   p,
   add,
@@ -68,7 +69,7 @@ export function Connect({
 }) {
   const [a, setA] = useState<End | undefined>(() => from ?? firstPort(p, selected))
   const [b, setB] = useState(to)
-  const [length, set] = useState('2.5')
+  const [length, set] = useState('')
   const result =
     a && b
       ? sampleCable(
@@ -78,14 +79,17 @@ export function Connect({
             resolveEnd(p, a).port?.connector || 'Cable',
             a,
             b,
-            length ? Math.round(Number(length) * 1000) : null,
+            length ? Number(length) : null,
           ),
         )
       : null
   const occupied = endpoints(p).find((o) => sameEnd(o.end, a))?.usedBy
   const issues = result ? analyze(p, result).issues : []
   const blocked =
-    !result || issues.some((i) => i.level === 'conflict') || result.from.device === result.to.device
+    !result ||
+    !(Number(length) >= 0 && Number(length) <= 1e7) ||
+    issues.some((i) => i.level === 'conflict') ||
+    result.from.device === result.to.device
   return (
     <Modal title="Connect ports" close={close}>
       {p.devices.filter((d) => d.ports.length).length < 2 ? (
@@ -122,17 +126,10 @@ export function Connect({
           </button>
           <EndpointPicker p={p} value={b} label="To" other={a} change={setB} />
           <label className="field">
-            Installed length · metres
-            <input
-              type="number"
-              value={length}
-              placeholder="Unknown"
-              onChange={(e) => set(e.target.value)}
-              min={0}
-              step=".001"
-              max={10000}
-            />
+            Installed length · {unitName('run')}
+            <LengthInput scale="run" value={length} change={set} placeholder="Unknown" />
           </label>
+          <p>Leave the length blank if you do not have the cable yet. Patch suggests one to buy.</p>
           {result?.ratings?.sample && (
             <p>
               Includes editable sample requirements and cable ratings. Verify them against your hardware.
@@ -169,26 +166,31 @@ export function Guide({ close }: { close: () => void }) {
         Choose Patch for all projects. Drag items in Top-down or Three-quarter. Pull the desktop or the
         double arrow to lift it. Select a monitor to swivel it with the arc or turn it with the corner
         button. Drag the grip on the shaft to raise or lower the display. Select an empty arm to attach a
-        monitor. Click empty space to deselect or drag to pan. Scroll to zoom.
+        monitor. Click empty space to deselect or drag to pan. Scroll to zoom. Choose mm / m in the
+        status bar for inches and feet.
       </p>
       <h3>Wire and route</h3>
       <p>
         Drag between ports in Schematic, or use Connect ports. Moving a symbol leaves its physical
         position unchanged. Double-click a drawn cable in Workspace or choose + Clip to add a route
         point. Drag a clip to snap to a surface. Hold Alt to move freely. In Clip, choose a desktop edge
-        to wrap the run underneath. Cable bends changes the route and measured length.
+        to wrap the run underneath. Cable bends changes the route and measured length. If a run passes
+        through the desktop, select it for a suggested route. Leave Installed blank for cables you still
+        need. Blueprint lists common lengths to buy.
       </p>
       <h3>Save and print</h3>
       <p>
         Sign in, then save with Ctrl+S. Open the desk name to rename, reopen or review revisions.
         Blueprint prints the displayed revision or your current draft. Verify actual size with the
-        reference line.
+        reference line. Download file in the desk menu keeps a copy without an account. Open file starts
+        a new desk from it.
       </p>
       <h3>Shortcuts</h3>
       <p>
-        Ctrl+C copies a device and its attached children. Ctrl+V adds an independent copy. Delete removes
-        the selection. Ctrl+Z undoes, Ctrl+Shift+Z redoes. Esc stops travel or restores a split. Press ?
-        to reopen this guide.
+        Ctrl+C copies a device and its attached children. Ctrl+V adds an independent copy. Delete or
+        Backspace removes the selection. Arrow keys move a device 10 mm, or 1 mm with Shift. Ctrl+Z
+        undoes, Ctrl+Shift+Z or Ctrl+Y redoes. Esc stops travel or restores a split. Press ? to reopen
+        this guide.
       </p>
       <div className="row">
         <span className="mono">Build {import.meta.env.PATCH_BUILD}</span>

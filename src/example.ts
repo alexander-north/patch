@@ -12,6 +12,7 @@ export const kinds: Record<Kind, string> = {
   speaker: 'Speaker',
   laptop: 'Laptop',
   strip: 'Power strip',
+  outlet: 'Wall outlet',
 }
 const sizes: Record<Kind, Vec> = {
   monitor: [620, 360, 50],
@@ -25,7 +26,10 @@ const sizes: Record<Kind, Vec> = {
   speaker: [132, 220, 150],
   laptop: [325, 22, 225],
   strip: [300, 45, 60],
+  outlet: [120, 80, 20],
 }
+/** Equipment that stays put while the desk travels. */
+export const onFloor = (kind: Kind) => kind === 'tower' || kind === 'outlet'
 export function nextId(items: { id: string }[], prefix: string) {
   let i = 1
   while (items.some((d) => d.id === prefix + String(i).padStart(2, '0'))) i++
@@ -36,7 +40,7 @@ export function stock(
   id: string,
   at: Vec = [0, 0, 0],
   name = kinds[kind],
-  parent = kind === 'tower' ? 'floor' : 'desk',
+  parent = onFloor(kind) ? 'floor' : 'desk',
 ): Device {
   const size = sizes[kind],
     [w, h, d] = size
@@ -61,6 +65,15 @@ export function stock(
   } else if (kind === 'speaker') add('3.5 mm', 'in')
   else if (kind === 'strip')
     for (let i = 0; i < 5; i++) add('AC', 'out', (i - 2) * 55, h / 2, 'Outlet ' + (i + 1))
+  else if (kind === 'outlet')
+    for (const x of [-30, 30])
+      ports.push({
+        id: 'p' + (ports.length + 1),
+        name: 'Outlet ' + (ports.length + 1),
+        connector: 'AC',
+        role: 'out',
+        at: [x, h / 2, d / 2],
+      })
   return {
     kind,
     id,

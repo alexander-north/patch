@@ -1,5 +1,5 @@
 import { attachment } from './anchors'
-import { nextId, stock } from './example'
+import { nextId, onFloor, stock } from './example'
 import { canMount, onStand } from './mounts'
 import type { Device, Kind, Project, Vec } from './model'
 
@@ -23,6 +23,7 @@ const hints: [Kind, RegExp][] = [
   ['keyboard', /\b(keyboard|mx keys|keychron)\b/i],
   ['speaker', /\b(speakers?|soundbar)\b/i],
   ['strip', /\b(strip|surge protector)\b/i],
+  ['outlet', /\b(wall (?:outlet|socket|plate)|receptacle)\b/i],
   ['monitor', /\b(monitor|display|screen|ultrasharp|[puseg]\d{4}[a-z]{1,4})\b/i],
 ]
 export const inferKind = (s: string) => hints.find(([, test]) => test.test(s))?.[0]
@@ -71,6 +72,13 @@ function place(p: Project, device: Device, all: Device[]): Vec {
   const { width, depth, thickness } = p.desk
   const [w, h, d] = device.size
   const siblings = all.filter((v) => v.parent === device.parent)
+  // Behind the desk and clear of its frame, at a usual socket height.
+  if (device.kind === 'outlet')
+    return [
+      width / 4 - all.filter((v) => v.kind === 'outlet').length * (w + 40),
+      300,
+      -depth / 2 - 100 - d / 2,
+    ]
   if (device.parent === 'floor') return [width / 2 + w / 2 + 80 + siblings.length * (w + 30), 0, 0]
   if (device.kind === 'tray') return [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
   const right = Math.max(0, (width - w) / 2 - 15)
@@ -104,6 +112,7 @@ const prefixes: Record<Kind, string> = {
   laptop: 'L',
   strip: 'B',
   tray: 'T',
+  outlet: 'W',
 }
 export function copyEquipment(p: Project, devices: Device[]) {
   if (devices.length + p.devices.length > 256) throw new Error('This project can hold 256 devices.')
@@ -130,7 +139,7 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
       device.id = nextId([...all, ...p.cables], prefixes[device.kind])
       device.name = row.name
       delete device.angle
-      device.parent = device.kind === 'tower' ? 'floor' : 'desk'
+      device.parent = onFloor(device.kind) ? 'floor' : 'desk'
       if (row.source) device.sources = [row.source]
       if (row.source || row.measurements.some(Boolean) || template !== row.existing)
         device.profile =

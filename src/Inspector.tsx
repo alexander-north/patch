@@ -11,20 +11,22 @@ import {
 } from 'lucide-react'
 import type { Anchor, Cable, Device, Port, Vec } from './model'
 import { Divider } from './Panels'
-import { constrained, removeItem } from './editing'
-import { resized } from './snapping'
+import { oversize, removeItem, resizeDesk } from './editing'
 import { DisplayMount, ArmMount } from './MountControls'
 import { slide, pivot, mounted, canMount, support } from './mounts'
 import { placeDevice } from './placement'
 import { motion } from './motion'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { attachment, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
 import { atWorst, poseLabel } from './arms'
 import { CableRatings, PortRatings } from './Ratings'
 import { analyze } from './analysis'
 import { measure } from './geometry'
-import { Field, Glyph, Parent, Vector, metres, mm, statuses, type Editor } from './ui'
+import { Field, Glyph, Parent, Vector, statuses, type Editor } from './ui'
+import { formatLength, formatRun, toInput, unitName } from './units'
+import { needsPurchase, purchaseLabel, suggestLength } from './purchase'
+import { desktopCrossings, detours } from './clearance'
 import { EndpointPicker } from './EndpointPicker'
 import { Forwarding } from './Forwarding'
 import { AddPort, PortOptions } from './PortEditor'
@@ -35,14 +37,16 @@ export function Inspector({
   selected,
   select,
   connect,
-}: Editor & { connect: (device?: string, port?: string) => void }) {
+  remove,
+}: Editor & { connect: (device?: string, port?: string) => void; remove: () => void }) {
   const c = p.cables.find((c) => c.id === selected),
     d = p.devices.find((d) => d.id === selected)
   const desk = p.desk
+  const large = oversize(p)
   function set(k: keyof typeof desk, v: number) {
     const next = { ...desk, [k]: v }
     next.height = Math.max(next.min, Math.min(next.max, next.height))
-    edit(constrained(resized(p, next)))
+    edit(resizeDesk(p, next))
   }
   return (
     <aside className="inspector panel">
@@ -67,16 +71,17 @@ export function Inspector({
             {c ? (
               <CablePanel {...{ p, edit, c, select }} />
             ) : d ? (
-              <DevicePanel {...{ p, edit, d, select, connect }} />
+              <DevicePanel {...{ p, edit, d, select, connect, remove }} />
             ) : (
               <>
                 <section>
-                  <h3>Dimensions · mm</h3>
+                  <h3>Dimensions · {unitName()}</h3>
                   <div className="vector">
                     {(['width', 'depth', 'thickness'] as const).map((k, i) => (
                       <Field
                         key={k}
                         label={['Width', 'Depth', 'Top'][i]}
+                        scale="size"
                         value={desk[k]}
                         min={[300, 200, 1][i]}
                         max={i === 2 ? desk.min - 1 : 10000}
@@ -84,6 +89,11 @@ export function Inspector({
                       />
                     ))}
                   </div>
+                  {large.length > 0 && (
+                    <p className="tight" role="status">
+                      Larger than the desktop · {large.map((d) => d.id + ' ' + d.name).join(', ')}.
+                    </p>
+                  )}
                 </section>
                 <Divider label="desk dimensions" />
                 <section>
@@ -94,14 +104,14 @@ export function Inspector({
                       value={desk.min}
                       min={desk.thickness + 1}
                       max={desk.max - 1}
-                      unit="mm"
+                      scale="size"
                       commit={(s) => set('min', +s)}
                     />
                     <Field
                       label="Standing"
                       value={desk.max}
                       min={desk.min + 1}
-                      unit="mm"
+                      scale="size"
                       commit={(s) => set('max', +s)}
                     />
                   </div>
@@ -110,7 +120,7 @@ export function Inspector({
                     value={desk.height}
                     min={desk.min}
                     max={desk.max}
-                    unit="mm"
+                    scale="size"
                     commit={(s) => set('height', +s)}
                   />
                 </section>
@@ -129,6 +139,9 @@ type Change = Pick<Editor, 'p' | 'edit' | 'select'>
 function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
   const [adding, add] = useState(false)
   const m = measure(p, c)
+  const crossing = useMemo(() => desktopCrossings(p, c).length > 0, [p, c])
+  const routes = useMemo(() => (crossing ? detours(p, c) : []), [p, c, crossing])
+  const suggested = suggestLength(c, m)
   const update = (data: Partial<Cable>) =>
     edit({ ...p, cables: p.cables.map((x) => (x === c ? { ...c, ...data } : x)) })
   function anchor(a: Anchor, data: Partial<Anchor>) {
@@ -195,19 +208,18 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
         <div className="pair">
           <Field
             label="Installed"
-            value={c.length == null ? '' : c.length / 1000}
+            value={c.length ?? ''}
             allowBlank
-            unit="m"
+            scale="run"
             min={0}
-            step={0.1}
-            max={10000}
-            commit={(s) => update({ length: s === '' ? null : Math.round(+s * 1000) })}
+            max={1e7}
+            commit={(s) => update({ length: s === '' ? null : +s })}
           />
           <Field
             label="Service slack"
             value={c.slack}
             min={0}
-            unit="mm"
+            scale="size"
             commit={(s) => update({ slack: +s })}
           />
         </div>
@@ -215,6 +227,30 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
         <button className="outline wide" onClick={() => edit(atWorst(p, m))}>
           Show worst pose
         </button>
+        {crossing && (
+          <div className="advice" role="status">
+            <b className="row tight">
+              <TriangleAlert />
+              Passes through the desktop
+            </b>
+            <p>
+              The lengths below follow this shortcut, so a real run needs more cable.
+              {routes.length
+                ? ' Pick a route or add clips.'
+                : ' Add clips to lead it around an edge.'}{' '}
+              If the desk has a hole there, use a Grommet clip.
+            </p>
+            {routes.map((r) => (
+              <button
+                className="outline wide"
+                key={r.label}
+                onClick={() => motion(() => update({ anchors: r.cable.anchors }))}
+              >
+                {r.label} · {formatRun(r.worst)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={'reach ' + m.currentStatus}>
           <div className="row">
             <b>
@@ -222,47 +258,66 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
               {m.currentStatus === 'tight'
                 ? 'Reaches without full slack'
                 : m.currentStatus === 'short'
-                  ? 'Short by ' + mm(shortage)
+                  ? 'Short by ' + formatLength(shortage)
                   : statuses[m.currentStatus]}
             </b>
-            <strong>{metres(m.current)}</strong>
+            <strong>{formatRun(m.current)}</strong>
           </div>
           <div className="track">
             <div style={{ width: Math.min(100, (100 * m.current) / (c.length ?? Infinity)) + '%' }} />
           </div>
           <div className="row">
             <span>Current route + slack</span>
-            <b>{metres(m.current + c.slack)}</b>
+            <b>{formatRun(m.current + c.slack)}</b>
           </div>
           {m.currentMargin !== null && (
             <div className="row">
               <span>{m.currentMargin < 0 ? 'Gap to target' : 'Spare length'}</span>
-              <b>{mm(Math.abs(m.currentMargin))}</b>
+              <b>{formatLength(Math.abs(m.currentMargin))}</b>
             </div>
           )}
         </div>
         <h3>Longest checked route</h3>
         <div className="row">
-          <strong>{metres(m.worst)}</strong>
+          <strong>{formatRun(m.worst)}</strong>
           <span className={'badge ' + m.status}>{statuses[m.status]}</span>
         </div>
         {m.status === 'short' && c.length !== null && (
           <div className="row short">
             <span>Physical shortfall</span>
-            <b>{mm(m.worst - c.length)}</b>
+            <b>{formatLength(m.worst - c.length)}</b>
           </div>
         )}
         <p>
-          Desk {mm(m.height)} · {poseLabel(p, m)}
+          Desk {formatLength(m.height)} · {poseLabel(p, m)}
         </p>
         <div className="row">
           <span>With slack</span>
-          <b>{mm(m.worst + c.slack)}</b>
+          <b>{formatLength(m.worst + c.slack)}</b>
         </div>
         {m.margin !== null && (
           <div className="row">
             <span>{m.margin < 0 ? 'Gap to target' : 'Spare length'}</span>
-            <b>{mm(Math.abs(m.margin))}</b>
+            <b>{formatLength(Math.abs(m.margin))}</b>
+          </div>
+        )}
+        {needsPurchase(c, m) && Number.isFinite(m.worst) && (
+          <div className="advice">
+            <div className="row">
+              <b>{suggested ? 'Suggested purchase' : 'No common length is long enough'}</b>
+              {suggested && <b>{purchaseLabel(suggested)}</b>}
+            </div>
+            <p>
+              {suggested
+                ? 'Next common length above the longest checked route with slack. Not every cable type is sold in it.'
+                : 'Look for ' + formatRun(m.worst + c.slack) + ' or more, or shorten the route.'}
+              {crossing && ' Move the route off the desktop first.'}
+            </p>
+            {suggested && (
+              <button className="outline wide" onClick={() => update({ length: suggested })}>
+                Set installed to {purchaseLabel(suggested)}
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -303,7 +358,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <Parent p={p} parent={a.parent} change={(parent) => anchor(a, reparent(p, a, parent))} />
             <Vector value={a.at} commit={(at) => anchor(a, { at })} />
             <div className="row">
-              <span>Offset · mm</span>
+              <span>Offset · {unitName()}</span>
               <button disabled={!i} title="Move earlier" onClick={() => motion(() => swap(i, i - 1))}>
                 <ArrowUp />
               </button>
@@ -323,7 +378,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             </div>
           </details>
         ))}
-        <p>Sampled estimate. Clearance and bend radius are unchecked.</p>
+        <p>Sampled estimate. Only the desktop is checked for clearance. Bend radius is unchecked.</p>
       </section>
       <CableRatings p={p} c={c} update={update} />
       <section>
@@ -357,7 +412,8 @@ function DevicePanel({
   d,
   select,
   connect,
-}: Change & { d: Device; connect: (id: string, port: string) => void }) {
+  remove,
+}: Change & { d: Device; connect: (id: string, port: string) => void; remove: () => void }) {
   const [adding, add] = useState(false)
   const [added, notice] = useState<string>()
   const latest = d.ports.find((port) => port.id === added)
@@ -389,11 +445,7 @@ function DevicePanel({
     : d.kind === 'monitor' && parentArm
       ? [1, Math.floor((parentArm.size[1] * 0.91 - 6) * 2)]
       : undefined
-  const bound =
-    p.devices.some((x) => x.parent === d.id) ||
-    p.cables.some(
-      (x) => x.from.device === d.id || x.to.device === d.id || x.anchors.some((a) => a.parent === d.id),
-    )
+  const wired = p.cables.filter((x) => x.from.device === d.id || x.to.device === d.id).length
   return (
     <>
       <section>
@@ -410,11 +462,11 @@ function DevicePanel({
               exclude={d}
               change={(parent) => update({ parent, at: attachment(p, d, parent) })}
             />
-            <h3>Local position · mm</h3>
+            <h3>Local position · {unitName()}</h3>
             <Vector value={d.at} commit={(at) => update({ at })} />
           </>
         )}
-        <h3>Dimensions · mm</h3>
+        <h3>Dimensions · {unitName()}</h3>
         <Vector
           min={1}
           heightRange={heightRange}
@@ -433,9 +485,9 @@ function DevicePanel({
         {heightRange && (
           <p>
             {display
-              ? 'Minimum shaft height ' + heightRange[0]
-              : 'Maximum mounted height ' + heightRange[1]}{' '}
-            mm for desktop clearance.
+              ? 'Minimum shaft height ' + toInput(heightRange[0])
+              : 'Maximum mounted height ' + toInput(heightRange[1])}{' '}
+            {unitName()} for desktop clearance.
           </p>
         )}
         <p>{d.profile} · Approximate shape and ports. Verify measurements before buying.</p>
@@ -526,21 +578,15 @@ function DevicePanel({
         <p>Sample ratings are estimates. Confirm or clear them after checking the hardware.</p>
       </section>
       <section>
-        {bound ? (
-          <p>Detach equipment, clips and cables before removing this device.</p>
-        ) : (
-          <button
-            className="danger"
-            onClick={() => {
-              motion(() => {
-                edit(removeItem(p, d.id))
-                select('')
-              })
-            }}
-          >
-            <Trash2 />
-            Remove device
-          </button>
+        <button className="danger wide" onClick={remove}>
+          <Trash2 />
+          Remove device
+        </button>
+        {wired > 0 && (
+          <p>
+            Also disconnects {wired} {wired === 1 ? 'cable' : 'cables'}. Attached equipment and clips
+            stay in place.
+          </p>
         )}
       </section>
     </>

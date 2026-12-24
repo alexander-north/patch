@@ -182,3 +182,14 @@ export function moved(
   }
   return placeDevice(p, mount.id, at, true)
 }
+
+/** One keyboard step across the support. Unlike a drag it never snaps. */
+export function nudge(p: Project, id: string, dx: number, dz: number): Project {
+  const device = p.devices.find((d) => d.id === id)
+  if (!device) return p
+  const mount = p.devices.find((d) => d.id === device.parent && d.kind === 'arm') ?? device
+  const [x, , z] = localDelta(p, mount.parent, [dx, 0, dz])
+  const next = placeDevice(p, mount.id, [mount.at[0] + x, mount.at[1], mount.at[2] + z])
+  const at = next.devices.find((d) => d.id === mount.id)!.at
+  return at.every((n, i) => Math.abs(n - mount.at[i]) < 1e-6) ? p : next
+}

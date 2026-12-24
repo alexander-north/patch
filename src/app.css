@@ -269,15 +269,16 @@ button.toast:hover {
   min-height: 0;
 }
 .panel {
-  width: 211px;
+  position: relative;
   flex-shrink: 0;
   background: var(--panel);
 }
 .library {
+  width: 236px;
   border-right: 1px solid var(--border);
 }
 .inspector {
-  width: 273px;
+  width: 296px;
   border-left: 1px solid var(--border);
 }
 .paneltitle {
@@ -394,6 +395,10 @@ button.toast:hover {
   color: #a43c17;
   padding: 0 4px;
   font: 500 11px var(--mono);
+}
+.status .units {
+  color: inherit;
+  font: inherit;
 }
 .status .hint {
   font: inherit;
@@ -525,6 +530,29 @@ dialog textarea {
 .reach .row:first-child {
   font-size: 12px;
 }
+.advice {
+  margin: 12px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.advice .row {
+  margin: 0;
+}
+.advice b.row {
+  justify-content: flex-start;
+}
+.advice svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.advice p {
+  margin: 4px 0 0;
+}
+.advice .wide {
+  margin: 8px 0 0;
+}
 .track {
   height: 4px;
   background: #3033241a;
@@ -609,12 +637,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 1150px) {
-  .panel {
-    width: 203px;
-  }
-  .inspector {
-    width: 257px;
-  }
   .header,
   .toolbar {
     padding: 0 10px;
@@ -643,11 +665,11 @@ dialog::backdrop {
     inset-block: 0;
     z-index: 5;
     box-shadow: -6px 6px 24px #262b211a;
-    width: min(290px, 85vw);
+    width: min(296px, 85vw);
   }
   .rev,
   .status .grow + span,
-  .status span:last-child,
+  .status .count,
   .header .dark span,
   .sep {
     display: none;
@@ -731,15 +753,6 @@ dialog::backdrop {
 button.brand {
   padding-left: 0;
   border-radius: 0;
-}
-.panel {
-  position: relative;
-}
-.library {
-  width: 236px;
-}
-.inspector {
-  width: 296px;
 }
 .edit-actions {
   display: flex;
@@ -914,15 +927,15 @@ button.brand {
   }
 }
 @media (max-width: 780px) {
-  .inspector {
-    width: min(296px, 85vw);
-  }
   .header .patch-account span {
     display: none;
   }
 }
 @media (max-width: 550px) {
-  .travel {
+  .toolbar .travel button {
+    width: 28px;
+  }
+  .group button:nth-child(even) {
     display: none;
   }
   .toolbar button:has(.lucide-scan-line) {

@@ -6,6 +6,7 @@ import { path } from './drawing'
 import { angleFor, setAngle } from './arms'
 import { limits, mounted, slide, pivot as joint, orient, canMount } from './mounts'
 import { world } from './geometry'
+import { formatLength } from './units'
 
 type Camera = ReturnType<typeof projection>
 type Props = {
@@ -193,7 +194,7 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      aria-valuetext={String(value) + (arm ? '°' : ' mm')}
+      aria-valuetext={arm ? value + '°' : formatLength(value)}
       aria-orientation={arm ? 'horizontal' : 'vertical'}
       onPointerDown={down}
       onPointerMove={move}
@@ -286,8 +287,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
                   strokeWidth="1.6"
                 />
               </g>
-              {active &&
-                tag(clamp(gripX - 49, 37, camera.width - 37), gripY, Math.round(height) + ' mm')}
+              {active && tag(clamp(gripX - 49, 37, camera.width - 37), gripY, formatLength(height))}
             </>
           )}
         </Control>
@@ -375,7 +375,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
                   stroke={active ? paper : ink}
                   strokeWidth="1.7"
                 />
-                {active && tag(-48, 0, Math.round(y) + ' mm')}
+                {active && tag(-48, 0, formatLength(y))}
               </g>
             )
           }}

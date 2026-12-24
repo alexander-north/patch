@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -20,6 +20,7 @@ import {
   Mouse,
   Network,
   PcCase,
+  Plug,
   PlugZap,
   Speaker,
   Usb,
@@ -71,6 +72,7 @@ const icons = {
   tower: PcCase,
   speaker: Speaker,
   strip: PlugZap,
+  outlet: Plug,
   tray: CableIcon,
   arm: Monitor,
 }
@@ -249,6 +251,22 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
     const frame = requestAnimationFrame(() => void flow.fitView(fitOptions))
     return () => cancelAnimationFrame(frame)
   }, [flow, shape])
+  // Follow panel and window changes until the user chooses their own view.
+  const board = useRef<HTMLDivElement>(null)
+  const placed = useRef(false)
+  useEffect(() => {
+    if (!flow || !board.current) return
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      if (!placed.current) frame = requestAnimationFrame(() => void flow.fitView(fitOptions))
+    })
+    observer.observe(board.current)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [flow])
 
   const moveEnd =
     moving && cable
@@ -293,7 +311,7 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
     }))
   return (
     <div className="sg-board">
-      <div className="sg-canvas">
+      <div className="sg-canvas" ref={board}>
         <ReactFlow<DiagramNode, DiagramEdge>
           nodes={nodes}
           edges={edges}
@@ -309,6 +327,9 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
           multiSelectionKeyCode={null}
           selectionKeyCode={null}
           onInit={setFlow}
+          onMoveStart={(event) => {
+            if (event) placed.current = true
+          }}
           onNodesChange={(changes) => {
             const moves = changes.getByType('position')
             if (moves.length)
@@ -350,7 +371,12 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
             color="#d0d1c8"
             lineWidth={0.8}
           />
-          <Controls orientation="horizontal" showInteractive={false} fitViewOptions={fitOptions} />
+          <Controls
+            orientation="horizontal"
+            showInteractive={false}
+            fitViewOptions={fitOptions}
+            onFitView={() => (placed.current = false)}
+          />
         </ReactFlow>
         {!nodes.length && <p className="sg-empty">Add a device with ports to start wiring.</p>}
       </div>

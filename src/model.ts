@@ -12,6 +12,7 @@ export type Kind =
   | 'speaker'
   | 'strip'
   | 'tray'
+  | 'outlet'
 export type Ratings = {
   sample?: true
   dataGbps?: number

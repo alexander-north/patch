@@ -317,6 +317,21 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
         shade,
       )
       break
+    case 'outlet':
+      for (const x of [-0.25, 0.25]) {
+        panel((x - 0.17) * w, h * 0.22, w * 0.34, h * 0.56, shade)
+        for (const slot of [-0.06, 0.06])
+          stroke(
+            front,
+            [
+              [(x + slot) * w, h * 0.42, F],
+              [(x + slot) * w, h * 0.62, F],
+            ],
+            undefined,
+            1.5,
+          )
+      }
+      break
     case 'strip':
       for (let i = -2; i <= 2; i++)
         for (const dz of [-0.065, 0.065])

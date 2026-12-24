@@ -11,6 +11,8 @@ import {
   type ModelRow,
 } from './modelList'
 import type { Device, Kind, Project } from './model'
+import { LengthInput } from './ui'
+import { formatLength, plain, unitName } from './units'
 import './catalogue.css'
 
 type Props = { p: Project; add: (devices: Device[]) => void; signedIn: boolean }
@@ -148,7 +150,7 @@ function Review({
                     })
                   }
                 >
-                  Use {size.join(' × ')} mm and attach
+                  Use {size.map(plain).join(' × ')} {unitName()} and attach
                 </button>
               </div>
             )}
@@ -159,17 +161,13 @@ function Review({
         <div className="cat-measures">
           {['Width', 'Height', 'Depth'].map((label, i) => (
             <label key={label}>
-              {label} (mm)
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                max="100000"
-                placeholder={'~' + Math.round(template.size[i])}
+              {label} ({unitName()})
+              <LengthInput
+                placeholder={'~' + plain(template.size[i])}
                 value={row.measurements[i]}
-                onChange={(e) => {
+                change={(mm) => {
                   const measurements: ModelRow['measurements'] = [...row.measurements]
-                  measurements[i] = e.target.value
+                  measurements[i] = mm
                   update({ ...row, measurements })
                 }}
               />
@@ -177,7 +175,9 @@ function Review({
           ))}
         </div>
       )}
-      {!validMeasurements(row) && <small role="alert">Use positive dimensions up to 100,000 mm.</small>}
+      {!validMeasurements(row) && (
+        <small role="alert">Use positive dimensions up to {formatLength(100000)}.</small>
+      )}
     </section>
   )
 }

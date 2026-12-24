@@ -6,7 +6,8 @@ import { WiringSheet } from './Schematic'
 import { atWorst, angleFor, poseLabel, swivels } from './arms'
 import { measure } from './geometry'
 import Schedule, { type ScheduleSheet } from './Schedule'
-import { mm } from './ui'
+import { needsPurchase } from './purchase'
+import { formatLength, plain, unitName } from './units'
 import './schedule.css'
 import './blueprint.css'
 
@@ -14,6 +15,7 @@ const sheets = {
   workspace: 'Workspace',
   wiring: 'Wiring map',
   schedule: 'Cable schedule',
+  shopping: 'To buy',
   routing: 'Routing',
   labels: 'Labels',
 }
@@ -45,7 +47,9 @@ export default function Blueprint({
   select: (id: string) => void
   initial: View[]
 }) {
-  const [chosen, set] = useState(names)
+  const [chosen, set] = useState(() =>
+    names.filter((k) => k !== 'shopping' || p.cables.some((c) => needsPurchase(c, measure(p, c)))),
+  )
   const [angles, show] = useState([...new Set(initial)])
   const cable = p.cables.find((c) => c.id === selected) ?? p.cables[0]
   const m = cable && measure(p, cable)
@@ -118,13 +122,13 @@ export default function Blueprint({
               </div>
               <div className="ps-meta">
                 <span>
-                  Desk {desk.width} × {desk.depth} × {desk.thickness} mm
+                  Desk {[desk.width, desk.depth, desk.thickness].map(plain).join(' × ')} {unitName()}
                 </span>
                 <span>
-                  Travel {desk.min}–{desk.max} mm
+                  Travel {plain(desk.min)}–{plain(desk.max)} {unitName()}
                 </span>
                 <span>
-                  Pose {mm(desk.height)}{' '}
+                  Pose {formatLength(desk.height)}{' '}
                   {sample.devices
                     .filter(swivels)
                     .map((d) => ' / ' + d.id + ' ' + angleFor(sample, d.id) + '°')}
@@ -144,8 +148,9 @@ export default function Blueprint({
               </div>
               {m && (
                 <p>
-                  {cable.id} · {cable.name} · Longest sampled route {mm(m.worst)} at {mm(m.height)} ·{' '}
-                  {poseLabel(p, m)}. Heavy line marks the selected cable. Dimensions in mm.
+                  {cable.id} · {cable.name} · Longest sampled route {formatLength(m.worst)} at{' '}
+                  {formatLength(m.height)} · {poseLabel(p, m)}. Heavy line marks the selected cable.
+                  Dimensions in {unitName() === 'in' ? 'inches' : 'mm'}.
                 </p>
               )}
               <div className="print-index">

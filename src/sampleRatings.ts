@@ -46,8 +46,32 @@ const supplies: Partial<Record<Kind, [string, number]>> = {
   dock: ['DC barrel', 90],
 }
 
+// Fixed ids keep these separate from the numbered sockets of older documents.
+function extraPort(kind: Kind, [w, h, d]: Device['size']): Port | undefined {
+  if (kind === 'tower' || kind === 'laptop')
+    return {
+      id: 'audio',
+      name: '3.5 mm',
+      connector: '3.5 mm',
+      role: 'out',
+      at: kind === 'tower' ? [-w * 0.43, h * 0.4, -d / 2] : [w * 0.4, h / 2, -d / 2],
+    }
+  if (kind === 'strip')
+    return {
+      id: 'mains',
+      name: 'Mains input',
+      connector: 'AC',
+      role: 'in',
+      at: [-w / 2, h / 2, 0],
+      ratings: sample({ powerW: 1500 }),
+    }
+}
+
 export function stockPorts(kind: Kind, size: Device['size'], ports: Port[]) {
   const supply = supplies[kind]
+  const extra = extraPort(kind, size)
+  if (extra && !ports.some((p) => p.id === extra.id)) ports.push(extra)
+  if (kind === 'outlet') for (const port of ports) port.ratings ??= sample({ powerW: 1800 })
   for (const port of ports) port.ratings ??= socket(kind, port.connector)
   if (supply && !ports.some((p) => p.id === 'power' || p.connector === supply[0])) {
     const [connector, powerW] = supply
@@ -93,9 +117,11 @@ export function sampleCable(p: Project, c: Cable): Cable {
     if (laptopDock) return apply({ ...display, dataGbps: 5, powerW: 60 }, { ...display, ...capacity })
     return apply({ dataGbps: 5, powerW: usbC && kinds.includes('hub') ? 15 : 4.5 }, capacity)
   }
-  if (pair('AC', 'IEC C14')) {
-    const load = (a.port.connector === 'IEC C14' ? a : b).port?.ratings?.powerW
-    if (load != null) return apply({ powerW: load }, { powerW: 500 })
+  if (pair('AC') || pair('AC', 'IEC C14') || pair('AC', 'DC barrel')) {
+    const load = [a.port, b.port].find((port) => port.role === 'in')?.ratings?.powerW
+    // A DC lead stands for the supplied adapter and its cable.
+    const capacity = pair('AC') ? 1800 : pair('AC', 'DC barrel') ? 120 : 500
+    if (load != null) return apply({ powerW: load }, { powerW: capacity })
   }
   return c
 }

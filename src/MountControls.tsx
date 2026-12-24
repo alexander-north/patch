@@ -1,5 +1,6 @@
 import type { Device } from './model'
 import { Field, type Editor } from './ui'
+import { unitName } from './units'
 import { angleFor, setAngle } from './arms'
 import { canMount, mounted, pivot, limits, support, orient, slide } from './mounts'
 import { placeDevice } from './placement'
@@ -10,15 +11,17 @@ type Props = Pick<Editor, 'p' | 'edit' | 'select'> & { d: Device }
 function Position({ p, d, edit }: Props) {
   return (
     <>
-      <h3>Base position · mm</h3>
+      <h3>Base position · {unitName()}</h3>
       <div className="pair">
         <Field
           label="X"
+          scale="size"
           value={d.at[0]}
           commit={(s) => edit(placeDevice(p, d.id, [+s, d.at[1], d.at[2]]))}
         />
         <Field
           label="Z"
+          scale="size"
           value={d.at[2]}
           commit={(s) => edit(placeDevice(p, d.id, [d.at[0], d.at[1], +s]))}
         />
@@ -32,7 +35,7 @@ function Lift({ p, d, edit }: Props) {
     <Field
       label="Joint height"
       value={pivot(p, d)}
-      unit="mm"
+      scale="size"
       min={min}
       max={max}
       commit={(s) => edit(slide(p, d, +s))}

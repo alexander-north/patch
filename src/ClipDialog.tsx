@@ -3,7 +3,8 @@ import type { Cable, Project } from './model'
 import { edges, wrapEdge } from './snapping'
 import { insertClip, mounts } from './anchors'
 import { measure } from './geometry'
-import { Modal, mm, deviceName, endpoint } from './ui'
+import { Modal, deviceName, endpoint } from './ui'
+import { formatLength } from './units'
 
 export default function ClipDialog({
   p,
@@ -69,14 +70,14 @@ export default function ClipDialog({
       <div className="row">
         <span>Longest checked route</span>
         <b>
-          {mm(proposed.worst)} ({change >= 0 ? '+' : ''}
-          {mm(change)})
+          {formatLength(proposed.worst)} ({change >= 0 ? '+' : ''}
+          {formatLength(change)})
         </b>
       </div>
       {proposed.margin !== null && (
         <div className={'row ' + proposed.status}>
           <span>{proposed.margin < 0 ? 'Gap including slack' : 'Spare with slack'}</span>
-          <b>{mm(Math.abs(proposed.margin))}</b>
+          <b>{formatLength(Math.abs(proposed.margin))}</b>
         </div>
       )}
       <button className="primary wide" onClick={() => save(next, index)}>

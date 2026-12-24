@@ -1,10 +1,12 @@
 import { motion } from './motion'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
 import { measure, cableLine, world } from './geometry'
 import { ReachSummary } from './ui'
+import { formatRun, plain } from './units'
+import { desktopCrossings } from './clearance'
 import { CableTubes } from './CableTubes'
 import { Handles, pullDesk } from './Handles'
 import { addOnLine, snapClip } from './snapping'
@@ -201,15 +203,15 @@ function Drawing({
       <CableTubes {...{ project, selected, solids, camera, hidden, xray, print }} />
       {!hidden.includes('desk') && width > 200 && height > 160 && (
         <>
-          <Dimension a={left} b={rightEnd} offset={19} text={String(Math.round(side ? d : w))} />
+          <Dimension a={left} b={rightEnd} offset={19} text={plain(side ? d : w)} />
           {view === 'Top' ? (
-            <Dimension a={C} b={B} offset={-16} text={String(Math.round(d))} />
+            <Dimension a={C} b={B} offset={-16} text={plain(d)} />
           ) : (
             <Dimension
               a={p(heightBase)}
               b={p([heightBase[0], h, heightBase[2]])}
               offset={-17}
-              text={String(Math.round(h))}
+              text={plain(h)}
             />
           )}
         </>
@@ -383,6 +385,24 @@ function Pane({
       return { zoom, pan: [x + (old.pan[0] - x) * change, y + (old.pan[1] - y) * change] }
     })
   }
+  // React listens for wheel passively, which would let a pinch zoom the whole page.
+  const wheel = useRef<(e: WheelEvent) => void>(undefined)
+  wheel.current = (e) => {
+    e.preventDefault()
+    const rect = wrap.current!.getBoundingClientRect()
+    const lines = e.deltaMode === 1 ? 16 : 1
+    zoom(Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0015)), [
+      e.clientX - rect.left - width / 2,
+      e.clientY - rect.top - height / 2 + camera.offsetY,
+    ])
+  }
+  const sheet = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    const node = sheet.current!
+    const turn = (e: WheelEvent) => wheel.current?.(e)
+    node.addEventListener('wheel', turn, { passive: false })
+    return () => node.removeEventListener('wheel', turn)
+  }, [])
   function down(e: ReactPointerEvent<SVGSVGElement>) {
     if (drag.current || e.button > 1) return
     const target = e.target as Element
@@ -453,9 +473,11 @@ function Pane({
   const expandTitle = layout === 'single' ? 'Restore panes' : 'Expand pane'
   const cable = project.cables.find((c) => c.id === selected)
   const reach = cable && measure(project, cable)
+  const crosses = !!cable && !!reach && desktopCrossings(project, cable, reach).length > 0
   return (
     <div className="pw-pane" ref={wrap}>
       <svg
+        ref={sheet}
         className="pw-paper"
         width={width}
         height={height}
@@ -485,13 +507,6 @@ function Pane({
         onPointerUp={finish}
         onLostPointerCapture={finish}
         onPointerCancel={finish}
-        onWheel={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect()
-          zoom(Math.exp(-e.deltaY * 0.0015), [
-            e.clientX - rect.left - width / 2,
-            e.clientY - rect.top - height / 2 + camera.offsetY,
-          ])
-        }}
       >
         <Drawing {...{ project, view, xray, selected, solids, camera, width, height, hidden }} />
         <Handles {...{ project, camera, view, selected, onChange, hidden }} />
@@ -534,10 +549,8 @@ function Pane({
       {cable && reach && width > 210 && height > 180 && (
         <div className="pw-reach">
           <b>{cable.id}</b>
-          {Number.isFinite(reach.current) && width > 295 && (
-            <span>{(reach.current / 1000).toFixed(2)} m</span>
-          )}
-          <ReachSummary m={reach} />
+          {Number.isFinite(reach.current) && width > 295 && <span>{formatRun(reach.current)}</span>}
+          <ReachSummary m={reach} crosses={crosses} />
         </div>
       )}
       <div className="pw-zoom">

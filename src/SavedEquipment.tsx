@@ -4,6 +4,7 @@ import type { Device, Project } from './model'
 import { request, ExpiredSession, type FileRow } from './projectApi'
 import { copyEquipment } from './modelList'
 import { Glyph } from './ui'
+import { plain, unitName } from './units'
 
 export default function SavedEquipment({ p, add }: { p: Project; add: (devices: Device[]) => void }) {
   const [expanded, show] = useState(false)
@@ -103,7 +104,7 @@ export default function SavedEquipment({ p, add }: { p: Project; add: (devices: 
                         {d.id} · {d.name}
                         <br />
                         <small>
-                          {d.size.join(' × ')} mm · {d.ports.length}{' '}
+                          {d.size.map(plain).join(' × ')} {unitName()} · {d.ports.length}{' '}
                           {d.ports.length === 1 ? 'port' : 'ports'}
                         </small>
                       </span>

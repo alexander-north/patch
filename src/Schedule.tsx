@@ -6,8 +6,11 @@ import type { Measurement, Reach } from './geometry'
 import { analyze, resolveEnd } from './analysis'
 import { compareRatings, hasValues, verdictText } from './capabilities'
 import { RouteFigure } from './RouteFigure'
+import { desktopCrossings } from './clearance'
+import { purchaseLabel, shoppingList } from './purchase'
+import { factor, formatRun, plain, unitName, units } from './units'
 
-export type ScheduleSheet = 'schedule' | 'routing' | 'labels'
+export type ScheduleSheet = 'schedule' | 'shopping' | 'routing' | 'labels'
 export type ScheduleProps = {
   project: Project
   revision?: number
@@ -17,6 +20,7 @@ export type ScheduleProps = {
 }
 const sections: Record<ScheduleSheet, string> = {
   schedule: 'Cable schedule',
+  shopping: 'To buy',
   routing: 'Routing',
   labels: 'Cable labels',
 }
@@ -26,9 +30,11 @@ const terms: Record<Reach, string> = {
   short: 'Short',
   unknown: 'Unknown',
 }
-const number = (mm: number | null) => (mm != null && Number.isFinite(mm) ? String(Math.round(mm)) : '—')
-const metres = (mm: number | null) => (mm != null && Number.isFinite(mm) ? (mm / 1000).toFixed(3) : '—')
-const gap = (mm: number) => (mm > 0 && mm < 0.5 ? '<1' : number(mm))
+const number = (mm: number | null) => (mm != null && Number.isFinite(mm) ? plain(mm) : '—')
+const metres = (mm: number | null) =>
+  mm != null && Number.isFinite(mm) ? (mm / factor('run')).toFixed(3) : '—'
+const gap = (mm: number) =>
+  mm > 0 && number(mm) === '0' ? (units() === 'mm' ? '<1' : '<0.1') : number(mm)
 
 function Sheet({
   project,
@@ -79,7 +85,7 @@ function endpoint(p: Project, end: End) {
   }
 }
 
-function ReachCell({ m, c }: { m: Measurement; c: Cable }) {
+function ReachCell({ m, c, crosses }: Row) {
   return (
     <td>
       <strong className="ps-result" data-status={m.status}>
@@ -87,12 +93,19 @@ function ReachCell({ m, c }: { m: Measurement; c: Cable }) {
       </strong>
       {m.margin !== null && c.length !== null && (
         <>
-          {m.status === 'short' && <span>Short by {gap(m.worst - c.length)} mm</span>}
+          {m.status === 'short' && (
+            <span>
+              Short by {gap(m.worst - c.length)} {unitName()}
+            </span>
+          )}
           <span>
-            {m.margin < 0 ? gap(-m.margin) + ' mm needed' : '+' + number(m.margin) + ' mm spare'}
+            {m.margin < 0
+              ? gap(-m.margin) + ' ' + unitName() + ' needed'
+              : '+' + number(m.margin) + ' ' + unitName() + ' spare'}
           </span>
         </>
       )}
+      {crosses && <strong className="ps-crosses">Passes through the desktop</strong>}
     </td>
   )
 }
@@ -128,10 +141,10 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
           {p.cables.length} {p.cables.length === 1 ? 'run' : 'runs'}
         </span>
         <span>
-          Desk {number(p.desk.min)}–{number(p.desk.max)} mm
+          Desk {number(p.desk.min)}–{number(p.desk.max)} {unitName()}
         </span>
         <span>
-          Now {number(p.desk.height)} mm ·{' '}
+          Now {number(p.desk.height)} {unitName()} ·{' '}
           {p.devices
             .filter(swivels)
             .map((d) => d.id + ' ' + angleFor(p, d.id) + '°')
@@ -155,25 +168,29 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
               <th>Endpoints</th>
               <th>
                 Now
-                <br />m
+                <br />
+                {unitName('run')}
               </th>
               <th>
                 Longest
-                <br />m
+                <br />
+                {unitName('run')}
               </th>
               <th>
                 Slack
                 <br />
-                mm
+                {unitName()}
               </th>
               <th>
                 Installed
-                <br />m
+                <br />
+                {unitName('run')}
               </th>
               <th>At longest</th>
             </tr>
           </thead>
-          {rows.map(({ c, m }) => {
+          {rows.map((row) => {
+            const { c, m } = row
             const a = endpoint(p, c.from),
               b = endpoint(p, c.to)
             const { issues } = analyze(p, c)
@@ -200,15 +217,15 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
                   <td className="ps-num">{metres(m.worst)}</td>
                   <td className="ps-num">{number(c.slack)}</td>
                   <td className="ps-num">{metres(c.length)}</td>
-                  <ReachCell c={c} m={m} />
+                  <ReachCell {...row} />
                 </tr>
                 <tr className="ps-detail">
                   <td />
                   <td colSpan={6}>
                     {Number.isFinite(m.worst) ? (
                       <>
-                        Peak at {number(m.height)} mm · {poseLabel(p, m)} &nbsp; / &nbsp; Allow{' '}
-                        {metres(m.worst + c.slack)} m with slack
+                        Peak at {number(m.height)} {unitName()} · {poseLabel(p, m)} &nbsp; / &nbsp; Allow{' '}
+                        {metres(m.worst + c.slack)} {unitName('run')} with slack
                       </>
                     ) : (
                       'Route incomplete'
@@ -228,7 +245,8 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
         <p>
           <strong>Reading the results.</strong> Short by measures the physical gap. Needed includes
           service slack. Low slack means the cable reaches without the full allowance. A dash indicates
-          missing data.
+          missing data. A route marked as passing through the desktop is measured along that shortcut and
+          needs clips before its length is realistic.
         </p>
         <p>
           <strong>Estimate.</strong> Lengths follow the chosen bend style between points. Desk travel
@@ -273,7 +291,7 @@ function RouteCard({ row, ...props }: ScheduleProps & { row: Row }) {
         <CableId cable={c} {...props} />
         <strong>{c.name}</strong>
         <span>
-          {number(m.height)} mm · {poseLabel(project, m)} · {metres(m.worst)} m
+          {number(m.height)} {unitName()} · {poseLabel(project, m)} · {metres(m.worst)} {unitName('run')}
         </span>
       </div>
       {Number.isFinite(m.worst) && (
@@ -293,7 +311,7 @@ function RouteCard({ row, ...props }: ScheduleProps & { row: Row }) {
             <th>Attachment</th>
             <th>Owner</th>
             <th>Motion</th>
-            <th>Local X / Y / Z · mm</th>
+            <th>Local X / Y / Z · {unitName()}</th>
           </tr>
         </thead>
         <tbody>
@@ -320,7 +338,7 @@ function Labels({ project: p }: ScheduleProps) {
           Print at actual size (100%). Check the line below with a ruler. Cut along the borders. Each tag
           names the opposite end. Attach the left tag at the first endpoint in the schedule.
         </p>
-        <div className="ps-scale">50 mm</div>
+        <div className="ps-scale">50 mm{units() === 'in' && ' (1.97 in)'}</div>
       </div>
       {p.cables.map((c) => (
         <div className="ps-pair" key={c.id}>
@@ -342,16 +360,68 @@ function Labels({ project: p }: ScheduleProps) {
   )
 }
 
-type Row = { c: Cable; m: Measurement }
+function Shopping({ project, rows }: ScheduleProps & { rows: Row[] }) {
+  const list = shoppingList(project, rows)
+  const doubtful = rows.filter((r) => r.crosses && list.some((item) => item.cables.includes(r.c.id)))
+  if (!list.length)
+    return <p>Nothing to buy. Every cable has an installed length that covers its checked route.</p>
+  return (
+    <>
+      <table className="ps-table ps-buy">
+        <thead>
+          <tr>
+            <th>Qty</th>
+            <th>Connectors</th>
+            <th>Suggested length</th>
+            <th>Longest need</th>
+            <th>For</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((item) => (
+            <tr key={item.cables[0]}>
+              <td className="ps-num">{item.cables.length}</td>
+              <td>
+                <strong>{item.connectors}</strong>
+              </td>
+              <td className="ps-num">{item.length ? purchaseLabel(item.length) : 'Custom'}</td>
+              <td className="ps-num">{formatRun(item.need)}</td>
+              <td>{item.cables.join(', ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="ps-notes">
+        <p>
+          <strong>Suggestions only.</strong> Includes cables with no installed length and cables that are
+          short or low on slack. Each length is the next common size above the longest checked route plus
+          slack. Check availability, connectors and ratings before ordering.
+        </p>
+        {doubtful.length > 0 && (
+          <p>
+            <strong>Fix first.</strong> {doubtful.map((r) => r.c.id).join(', ')}{' '}
+            {doubtful.length === 1 ? 'passes' : 'pass'} through the desktop, so the real run is longer.
+          </p>
+        )}
+      </div>
+    </>
+  )
+}
+
+type Row = { c: Cable; m: Measurement; crosses: boolean }
 
 export default function Schedule(props: ScheduleProps) {
-  const { project, sheets = ['schedule', 'routing', 'labels'] } = props
-  const rows = project.cables.map((c) => ({ c, m: measure(project, c) }))
+  const { project, sheets = ['schedule', 'shopping', 'routing', 'labels'] } = props
+  const rows = project.cables.map((c) => {
+    const m = measure(project, c)
+    return { c, m, crosses: desktopCrossings(project, c, m).length > 0 }
+  })
   return (
     <div className="ps-packet">
       {sheets.map((sheet) => (
         <Sheet key={sheet} sheet={sheet} {...props}>
           {sheet === 'schedule' && <ScheduleTable rows={rows} {...props} />}
+          {sheet === 'shopping' && <Shopping rows={rows} {...props} />}
           {sheet === 'routing' && (
             <>
               <p className="ps-guide">

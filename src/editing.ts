@@ -1,9 +1,10 @@
-import type { Device, Project } from './model'
+import type { Desk, Device, Project } from './model'
 import { angleFor } from './arms'
 import { reparent } from './anchors'
 import { world } from './geometry'
 import { copyEquipment } from './modelList'
-import { placeDevice } from './placement'
+import { armBase, placeDevice } from './placement'
+import { resized } from './snapping'
 
 import { onStand } from './mounts'
 
@@ -40,18 +41,31 @@ export function pasteDevice(p: Project, copy: Device | Device[]) {
     next.desk = { ...p.desk, angle: firstArm.angle ?? 0 }
   return { project: placeDevice(next, root.id, root.at), id: root.id }
 }
+/** Whatever finally carries an item: the travelling desk or the fixed floor. */
+function carrier(p: Project, id: string) {
+  const seen = new Set<string>()
+  while (id !== 'desk' && id !== 'floor') {
+    const parent = p.devices.find((d) => d.id === id)?.parent
+    if (!parent || seen.has(id)) return 'desk'
+    seen.add(id)
+    id = parent
+  }
+  return id
+}
 export function removeItem(p: Project, id: string): Project {
   const item = p.devices.find((d) => d.id === id)
   if (!item && !p.cables.some((c) => c.id === id)) return p
   const diagram = { ...p.diagram }
   delete diagram[id]
   // Disconnect only cables terminated on the removed device. Preserve
-  // through-clips and child equipment in their present world positions.
+  // through-clips and child equipment in their present world positions, still
+  // rising with the desk or standing on the floor as before.
+  const base = carrier(p, id)
   const cables = p.cables
     .filter((c) => c.id !== id && c.from.device !== id && c.to.device !== id)
     .map((c) => ({
       ...c,
-      anchors: c.anchors.map((a) => (a.parent === id ? reparent(p, a, 'desk') : a)),
+      anchors: c.anchors.map((a) => (a.parent === id ? reparent(p, a, base) : a)),
     }))
   const devices = p.devices
     .filter((d) => d !== item)
@@ -59,7 +73,7 @@ export function removeItem(p: Project, id: string): Project {
       if (d.parent !== id) return d
       const [x, y, z] = world(p, d.parent, d.at)
       if (d.kind === 'monitor') return onStand(p, d, [x, 0, z])
-      return { ...d, parent: 'desk', at: [x, y - p.desk.height, z] as Device['at'] }
+      return { ...d, parent: base, at: [x, base === 'desk' ? y - p.desk.height : y, z] as Device['at'] }
     })
   const primary = devices.find((d) => d.kind === 'arm')
   const q = {
@@ -87,4 +101,22 @@ export function constrained(p: Project) {
         : result,
     p,
   )
+}
+
+const footprint = (d: Device) => (d.kind === 'arm' ? armBase(d.size[0]) : [d.size[0], d.size[2]])
+/** Keep everything carried by the desktop inside a new outline. */
+export function resizeDesk(p: Project, desk: Desk): Project {
+  const next = constrained(resized(p, desk))
+  if (desk.width === p.desk.width && desk.depth === p.desk.depth) return next
+  return next.devices.reduce(
+    (result, d) => (d.parent === 'desk' ? placeDevice(result, d.id, d.at) : result),
+    next,
+  )
+}
+/** Desk-mounted equipment that cannot fit inside the outline at all. */
+export function oversize(p: Project) {
+  return p.devices.filter((d) => {
+    const [w, depth] = footprint(d)
+    return d.parent === 'desk' && (w > p.desk.width || depth > p.desk.depth)
+  })
 }

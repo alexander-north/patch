@@ -19,6 +19,7 @@ import { cableLine } from './geometry'
 import { stock } from './stock'
 import type { Project } from './model'
 import type { FileRow, Saved } from './projectApi'
+import { OpenFile } from './OpenFile'
 import './home.css'
 
 export type AccountProps = {
@@ -36,6 +37,7 @@ export type HomeProps = AccountProps & {
   refresh: () => void
   refreshing?: boolean
   create: () => void
+  openLocal: (file: File) => void
   sample: (desk: DeskExample) => void
   openProject: FileAction
   history: FileAction
@@ -352,7 +354,7 @@ export function Home(props: HomeProps) {
                 ? 'Loading…'
                 : userId
                   ? 'Your saved projects are private.'
-                  : 'Sign in to save and reopen your desks.'}
+                  : 'Sign in to save desks here, or keep them as files.'}
             </small>
           </div>
           {ready && userId && (
@@ -366,6 +368,7 @@ export function Home(props: HomeProps) {
               <RefreshCw />
             </button>
           )}
+          <OpenFile open={props.openLocal} disabled={props.busy} />
           <button className="primary" onClick={create}>
             <Plus />
             New project

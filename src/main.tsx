@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { motion, reducedMotion } from './motion'
 import Blueprint from './Blueprint'
 import Schematic from './Schematic'
@@ -31,6 +31,7 @@ import {
   Box,
   FolderOpen,
   Check,
+  Download,
   X,
   Route,
 } from 'lucide-react'
@@ -46,13 +47,19 @@ import { Divider, Visibility } from './Panels'
 import { constrained, copyTree, pasteDevice, removeItem } from './editing'
 import type { Device } from './model'
 import { measure } from './geometry'
-import { Glyph, Field, Modal, mm, ReachSummary } from './ui'
+import { Glyph, Field, Modal, ReachSummary } from './ui'
+import { formatLength, setUnits, unitName, useUnits } from './units'
+import { desktopCrossings } from './clearance'
+import { nudge } from './placement'
+import { downloadDesk, openDesk } from './deskFile'
+import { OpenFile } from './OpenFile'
+import { begin, draftHash, projectHash, readPlace, retreat, settle, showing, visit } from './navigation'
 import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
 import './motion.css'
 
-import { type FileRow, type Saved, ExpiredSession, request } from './projectApi'
+import { type FileRow, type Saved, ExpiredSession, MissingProject, request } from './projectApi'
 function defaultLayout(): NonNullable<Project['workspace']> {
   return {
     layout: 'columns',
@@ -68,6 +75,7 @@ function selection(p: Project, id: string) {
 }
 const auth = new URLSearchParams(location.search).get('auth')
 const initialSample = findDesk(location.hash)
+const linked = readPlace(location.hash)
 let restoredDraft = false
 function boot() {
   if (auth) history.replaceState({}, '', location.pathname)
@@ -89,12 +97,15 @@ const layouts = [
   ['grid', Grid2X2, 'Four views'],
 ] as const
 function App() {
+  const units = useUnits()
   const [p, set] = useState<Project>(boot)
   const [saved, setSaved] = useState<Saved>()
   const [userId, identify] = useState<string | null>(null)
   const user = !!userId
   const [ready, authenticated] = useState(import.meta.env.DEV)
-  const [home, browse] = useState(restoredDraft ? !auth && !location.hash : !initialSample)
+  const [home, browse] = useState(
+    linked.kind === 'project' || (restoredDraft ? !auth && !location.hash : !initialSample),
+  )
   const [guest, setGuest] = useState(import.meta.env.DEV)
   const [action, choose] = useState<{
     file?: FileRow
@@ -157,24 +168,41 @@ function App() {
   const shortcut = useRef({ save: () => {}, print: () => {} })
   const past = useRef<Project[]>([]),
     future = useRef<Project[]>([]),
-    origin = useRef(p)
+    origin = useRef(p),
+    latest = useRef(p)
+  latest.current = p
+  // Distinguishes the open document from the one a slow request started with.
+  const opened = useRef(0)
+  const place = useRef(initialSample ? '#' + initialSample.slug : draftHash)
+  const nudging = useRef(false)
   const [fresh, setFresh] = useState(!restoredDraft)
   const [returning, returned] = useState(restoredDraft)
   const dirty = saved ? saved.project !== p : !!past.current.length || returning
   const leaving = useRef(false)
+  const live = useRef({ dirty, home })
+  live.current = { dirty, home }
   function edit(q: Project, transient = false) {
+    // Travel carries on over other edits, but a change to the desk itself takes over.
+    if (target !== null && q.desk !== latest.current.desk) go(null)
+    commit(q, transient)
+  }
+  function commit(q: Project, transient = false) {
     if (!transient && q !== origin.current) {
       past.current = [...past.current.slice(-79), origin.current]
       origin.current = q
       future.current = []
     }
+    latest.current = q
     set(q)
   }
   function stop() {
     go(null)
-    if (origin.current !== p) edit(p)
+    nudging.current = false
+    // A fresh object renders again, so the unsaved state follows the new undo step.
+    if (origin.current !== latest.current) commit({ ...latest.current })
   }
   function undo(redo = false) {
+    if (nudging.current) stop()
     const src = redo ? future : past,
       dst = redo ? past : future
     const last = src.current.pop()
@@ -182,6 +210,7 @@ function App() {
       go(null)
       dst.current.push(origin.current)
       origin.current = last
+      latest.current = last
       motion(() => {
         set(last)
         select(selection(last, selected))
@@ -201,16 +230,24 @@ function App() {
     connectTo(to)
     open('connect')
   }
-  function load(project: Project, meta?: Saved, sample?: DeskExample) {
-    if (dirty && !confirm('Replace this setup? Unsaved edits will be lost.')) return false
+  function load(project: Project, meta?: Saved, sample?: DeskExample, unsaved = false) {
+    if (live.current.dirty && !confirm('Replace this setup? Unsaved edits will be lost.')) return false
     go(null)
     page('Workspace')
     browse(false)
-    history.replaceState({}, '', sample ? '#' + sample.slug : '#editor')
+    opened.current++
+    place.current = sample
+      ? '#' + sample.slug
+      : meta
+        ? projectHash(meta.id, meta.historical ? meta.revision : undefined)
+        : draftHash
+    visit(place.current)
     setFresh(!!sample)
-    returned(false)
+    returned(unsaved)
     setSaved(meta)
     origin.current = project
+    latest.current = project
+    nudging.current = false
     past.current = []
     future.current = []
     set(project)
@@ -221,20 +258,72 @@ function App() {
   function openSample(sample: DeskExample) {
     return load(copyDesk(sample), undefined, sample)
   }
-  useEffect(() => {
-    function followLink(event: HashChangeEvent) {
-      const sample = findDesk(location.hash)
-      if (sample && (busy || dialog || !openSample(sample))) history.replaceState({}, '', event.oldURL)
+  function openProject(id: string, revision?: number) {
+    run(async () => {
+      try {
+        const result = await request(
+          '/api/projects/' + encodeURIComponent(id) + (revision ? '?revision=' + revision : ''),
+        )
+        if (!load(result.project, { ...result, historical: !!revision })) retreat()
+      } catch (e) {
+        if (e instanceof MissingProject) {
+          projects(true)
+          refresh()
+          tell('That project is not in your account. It may have been deleted.')
+          return
+        }
+        if (live.current.home && location.hash === showing()) settle('')
+        else retreat()
+        throw e
+      }
+    })
+  }
+  // Back, Forward and edited links. Leaving for Projects keeps the draft there.
+  function follow() {
+    const { hash } = location
+    if (hash === showing()) return
+    if (busy || dialog || document.querySelector('dialog[open]')) {
+      if (!busy) open('')
+      retreat()
+      return
     }
-    window.addEventListener('hashchange', followLink)
-    return () => window.removeEventListener('hashchange', followLink)
-  })
+    const next = readPlace(hash)
+    const sample = findDesk(hash)
+    if (hash === place.current && (opened.current > 0 || dirty || sample)) {
+      browse(false)
+      settle(hash)
+    } else if (sample) {
+      if (!openSample(sample)) retreat()
+    } else if (next.kind === 'project') {
+      if (user) openProject(next.id, next.revision)
+      else {
+        projects(true)
+        tell('Sign in to open this project.')
+      }
+    } else projects(true)
+  }
+  const visitor = useRef({ follow, openProject })
+  visitor.current = { follow, openProject }
+  useEffect(() => {
+    const waiting = home && linked.kind === 'project'
+    begin(waiting ? location.hash : home ? '' : initialSample && !auth ? place.current : draftHash)
+    const listen = () => visitor.current.follow()
+    window.addEventListener('hashchange', listen)
+    return () => window.removeEventListener('hashchange', listen)
+  }, [])
   useEffect(() => {
     if (import.meta.env.DEV) return
     request<{ user: { id: string } | null }>('/api/me')
       .then((d) => {
         identify(d.user?.id ?? null)
         setGuest(!d.user)
+        if (linked.kind === 'project' && live.current.home && showing() === location.hash && showing()) {
+          if (d.user) visitor.current.openProject(linked.id, linked.revision)
+          else {
+            settle('')
+            tell('Sign in to open this project.')
+          }
+        }
         if (auth === 'ok')
           tell(
             d.user
@@ -244,7 +333,10 @@ function App() {
               : 'Your session expired. Please sign in again.',
           )
       })
-      .catch(() => tell('Account service unavailable. You can still edit.'))
+      .catch(() => {
+        if (live.current.home && showing()) settle('')
+        tell('Account service unavailable. You can still edit.')
+      })
       .finally(() => authenticated(true))
   }, [])
   useEffect(() => {
@@ -285,8 +377,13 @@ function App() {
     let id = 0
     function step(now: number) {
       const u = Math.min(1, Math.max(0, (now - t0) / duration))
-      const height = Math.round(initial + (target! - initial) * (u * u * (3 - 2 * u)))
-      edit({ ...p, desk: { ...p.desk, height } }, u < 1)
+      const doc = latest.current
+      const { min, max } = doc.desk
+      const height = u < 1 ? Math.round(initial + (target! - initial) * (u * u * (3 - 2 * u))) : target!
+      // Render each step at once, so an edit in between starts from the same pose.
+      flushSync(() =>
+        commit({ ...doc, desk: { ...doc.desk, height: Math.min(max, Math.max(min, height)) } }, u < 1),
+      )
       if (u < 1) id = requestAnimationFrame(step)
       else go(null)
     }
@@ -337,14 +434,22 @@ function App() {
     }
     run(async () => {
       const previous = copy ? undefined : saved
+      const document = opened.current
       const data = await request<Pick<Saved, 'id' | 'revision'>>(
         '/api/projects' + (previous ? '/' + previous.id : ''),
         previous ? 'PUT' : 'POST',
         { project: snapshot(), revision: previous?.revision },
       )
+      // Another desk may have opened meanwhile. It must not inherit this project.
+      if (opened.current !== document) {
+        refresh()
+        tell('Saved ' + p.name + ' · revision ' + data.revision)
+        return
+      }
       setSaved({ ...data, project: p })
       returned(false)
-      history.replaceState({}, '', '#editor')
+      place.current = projectHash(data.id)
+      if (showing()) settle(place.current)
       open('')
       tell('Saved revision ' + data.revision)
     })
@@ -384,11 +489,12 @@ function App() {
       current = false
     }
   }, [home, userId, requestId])
-  function projects() {
+  function projects(arrived = false) {
     stop()
     open('')
     browse(true)
-    history.replaceState({}, '', location.pathname)
+    if (arrived) settle('')
+    else visit('')
   }
   function versionsFor(file: FileRow) {
     run(async () => {
@@ -399,10 +505,7 @@ function App() {
     })
   }
   function openFile(file: FileRow) {
-    run(async () => {
-      const result = await request('/api/projects/' + file.id)
-      load(result.project, result)
-    })
+    openProject(file.id)
   }
   function nameProject(kind: 'New project' | 'Duplicate' | 'Rename', file?: FileRow) {
     choose({
@@ -423,10 +526,28 @@ function App() {
     run(async () => {
       const item = await request('/api/projects/' + file.id + '?revision=' + file.revision)
       const duplicate = kind === 'Duplicate'
-      await request('/api/projects' + (duplicate ? '' : '/' + file.id), duplicate ? 'POST' : 'PUT', {
-        project: { ...item.project, name },
-        revision: duplicate ? undefined : file.revision,
-      })
+      const data = await request<Pick<Saved, 'id' | 'revision'>>(
+        '/api/projects' + (duplicate ? '' : '/' + file.id),
+        duplicate ? 'POST' : 'PUT',
+        {
+          project: { ...item.project, name },
+          revision: duplicate ? undefined : file.revision,
+        },
+      )
+      // Keep the open desk on the renamed revision so its next save still matches.
+      if (!duplicate && saved?.id === file.id && !saved.historical && saved.revision === file.revision) {
+        // Undo steps take the name too, and the saved document keeps its identity among them.
+        const titled = new Map<Project, Project>()
+        const title = (q: Project) => {
+          if (!titled.has(q)) titled.set(q, { ...q, name })
+          return titled.get(q)!
+        }
+        past.current = past.current.map(title)
+        future.current = future.current.map(title)
+        origin.current = title(origin.current)
+        setSaved({ ...data, project: title(saved.project) })
+        set(title(latest.current))
+      }
       refresh()
       open('')
       tell(duplicate ? 'Copy saved' : 'Project renamed')
@@ -437,6 +558,8 @@ function App() {
       await request('/api/projects/' + file.id, 'DELETE', { revision: file.revision })
       if (saved?.id === file.id) {
         // Unsaved edits outlive the project and save as a new one.
+        opened.current++
+        place.current = draftHash
         returned(dirty)
         if (!dirty) {
           past.current = []
@@ -454,6 +577,8 @@ function App() {
     if (dirty && !confirm('Sign out and discard unsaved edits?')) return
     run(async () => {
       await request('/auth/logout', 'POST')
+      opened.current++
+      place.current = draftHash
       setGuest(true)
       identify(null)
       copied.current = undefined
@@ -471,9 +596,19 @@ function App() {
       page('Workspace')
       browse(true)
       open('')
-      history.replaceState({}, '', location.pathname)
+      settle('')
       tell('Signed out')
     })
+  }
+  function openLocal(file: File) {
+    run(async () => {
+      const project = await openDesk(file)
+      if (load(project, undefined, undefined, true)) tell('Opened ' + project.name + ' as a new desk.')
+    })
+  }
+  function download() {
+    downloadDesk(snapshot())
+    tell('Downloaded ' + p.name)
   }
   const account = {
     userId,
@@ -569,13 +704,39 @@ function App() {
         e.target instanceof HTMLElement &&
         (e.target.isContentEditable || !!e.target.closest('input,textarea,select,[role="combobox"]'))
       const key = e.key.toLowerCase()
-      if (!writing && mode !== 'Blueprint' && key === 'delete' && !e.repeat) {
+      const command = e.metaKey || e.ctrlKey
+      if (
+        !writing &&
+        !command &&
+        mode !== 'Blueprint' &&
+        (key === 'delete' || key === 'backspace') &&
+        !e.repeat
+      ) {
         e.preventDefault()
         stop()
         removeSelection()
         return
       }
-      if (e.metaKey || e.ctrlKey) {
+      const step = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key]
+      if (
+        step &&
+        currentDevice &&
+        mode === 'Workspace' &&
+        !writing &&
+        !command &&
+        !e.altKey &&
+        !(e.target instanceof Element && e.target.closest('[role="slider"],[role="separator"]'))
+      ) {
+        e.preventDefault()
+        if (target !== null) stop()
+        const size = e.shiftKey ? 1 : 10
+        const next = nudge(latest.current, selected, step[0] * size, step[1] * size)
+        if (next === latest.current) return
+        nudging.current = true
+        commit(next, true)
+        return
+      }
+      if (command) {
         if (canTransfer(e) && ((key === 'c' && currentDevice) || (key === 'v' && copied.current))) {
           e.preventDefault()
           if (key === 'c') copySelection()
@@ -592,6 +753,10 @@ function App() {
           e.preventDefault()
           undo(e.shiftKey)
         }
+        if (!writing && key === 'y' && e.ctrlKey) {
+          e.preventDefault()
+          undo(true)
+        }
       }
       if (key === '?' && !writing) open('help')
       if (e.key === 'Escape') {
@@ -603,21 +768,37 @@ function App() {
         }
       }
     }
+    // A held arrow key is one undo step, recorded when it is released.
+    const release = () => {
+      if (nudging.current) stop()
+    }
+    window.addEventListener('keyup', release)
+    window.addEventListener('blur', release)
     window.addEventListener('keydown', onKey)
     window.addEventListener('copy', onCopy)
     window.addEventListener('paste', onPaste)
     return () => {
+      window.removeEventListener('keyup', release)
+      window.removeEventListener('blur', release)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('copy', onCopy)
       window.removeEventListener('paste', onPaste)
     }
   })
   const desk = p.desk
-  const cables = p.cables.map((c) => ({ ...c, m: measure(p, c) }))
+  const cables = useMemo(
+    () =>
+      p.cables.map((c) => {
+        const m = measure(p, c)
+        return { ...c, m, crosses: desktopCrossings(p, c, m).length > 0 }
+      }),
+    [p],
+  )
   const issue =
     cables.find((c) => c.m.currentStatus === 'short') ??
     cables.find((c) => c.m.status === 'short') ??
     cables.find((c) => c.m.status === 'tight') ??
+    cables.find((c) => c.crosses) ??
     cables.find((c) => c.m.status === 'unknown')
   const hiddenLast = (a: { id: string }, b: { id: string }) =>
     Number(hidden.includes(a.id)) - Number(hidden.includes(b.id))
@@ -627,6 +808,14 @@ function App() {
     <div
       className={home ? 'home-shell' : 'app'}
       onPointerDownCapture={(e) => {
+        // Selecting on the drawing replaces the inspector. Commit its open field first.
+        const field = document.activeElement
+        if (
+          field instanceof HTMLElement &&
+          field.matches('.inspector input') &&
+          (e.target as Element).closest('.stage')
+        )
+          flushSync(() => field.blur())
         if (target !== null && !(e.target as HTMLElement).closest('.travel .primary')) stop()
       }}
     >
@@ -638,6 +827,7 @@ function App() {
           refreshing={refreshing}
           blocked={!!dialog}
           create={() => nameProject('New project')}
+          openLocal={openLocal}
           sample={openSample}
           openProject={openFile}
           history={versionsFor}
@@ -650,13 +840,18 @@ function App() {
           draftName={dirty ? p.name : undefined}
           resume={() => {
             browse(false)
-            history.replaceState({}, '', '#editor')
+            visit(place.current)
           }}
         />
       ) : (
         <>
           <header className="header">
-            <button className="brand" title="All projects" aria-label="All projects" onClick={projects}>
+            <button
+              className="brand"
+              title="All projects"
+              aria-label="All projects"
+              onClick={() => projects()}
+            >
               <img width="29" height="29" src="/patch.svg" alt="" />
               Patch
             </button>
@@ -742,7 +937,7 @@ function App() {
             {mode === 'Workspace' && (
               <>
                 <div className="travel" aria-label="Desk travel">
-                  <span className="mono">{mm(desk.height)}</span>
+                  <span className="mono">{formatLength(desk.height)}</span>
                   {target !== null ? (
                     <button className="primary" onClick={stop}>
                       <Pause />
@@ -913,10 +1108,15 @@ function App() {
                           >
                             <i>{c.id}</i>
                             <span>{c.name}</span>
-                            <em className={'dot ' + c.m.status} title="Full travel">
-                              {c.m.status === 'fits' ? <Check /> : <TriangleAlert />}
+                            <em
+                              className={
+                                'dot ' + (c.crosses && c.m.status === 'fits' ? 'tight' : c.m.status)
+                              }
+                              title="Full travel"
+                            >
+                              {c.m.status === 'fits' && !c.crosses ? <Check /> : <TriangleAlert />}
                             </em>
-                            <ReachSummary m={c.m} />
+                            <ReachSummary m={c.m} crosses={c.crosses} />
                           </button>
                         </Visibility>
                       ))}
@@ -957,7 +1157,7 @@ function App() {
                   )}
                 </main>
 
-                {right && <Inspector {...props} connect={connect} />}
+                {right && <Inspector {...props} connect={connect} remove={removeSelection} />}
               </>
             )}
           </div>
@@ -974,12 +1174,14 @@ function App() {
                 <TriangleAlert />
                 {issue.id} ·{' '}
                 {issue.m.currentStatus === 'short'
-                  ? 'Short by ' + mm(issue.m.current - issue.length!)
+                  ? 'Short by ' + formatLength(issue.m.current - issue.length!)
                   : issue.m.status === 'short'
                     ? 'Too short at full travel'
                     : issue.m.status === 'tight'
                       ? 'Low slack at full travel'
-                      : 'Length unknown'}
+                      : issue.crosses
+                        ? 'Passes through the desktop'
+                        : 'Length unknown'}
               </button>
             ) : (
               <span>{cables.length ? 'All checked routes fit' : 'No cables connected'}</span>
@@ -988,10 +1190,17 @@ function App() {
             <span className="hint">
               {mode === 'Blueprint' ? 'Print at actual size' : 'Drag to move　·　Scroll to zoom'}
             </span>
-            <span>
+            <span className="count">
               {p.devices.length + 1} {p.devices.length ? 'items' : 'item'}　 {p.cables.length}{' '}
-              {p.cables.length === 1 ? 'cable' : 'cables'}　 mm
+              {p.cables.length === 1 ? 'cable' : 'cables'}
             </span>
+            <button
+              className="units"
+              title={'Switch to ' + (units === 'mm' ? 'inches' : 'millimetres')}
+              onClick={() => setUnits(units === 'mm' ? 'in' : 'mm')}
+            >
+              {unitName()} / {unitName('run')}
+            </button>
           </footer>
         </>
       )}
@@ -1074,18 +1283,25 @@ function App() {
         <Modal title="Projects" close={close}>
           <Field label="Project name" value={p.name} commit={(name) => edit({ ...p, name })} />
           <div className="row">
-            <button className="outline" onClick={() => load(empty())}>
+            <button className="outline" disabled={busy} onClick={() => load(empty())}>
               <Plus />
               New desk
             </button>
-            <button className="outline" onClick={() => openSample(publicDesks[0])}>
+            <button className="outline" disabled={busy} onClick={() => openSample(publicDesks[0])}>
               Load example
             </button>
             {user && (
-              <button className="outline" onClick={() => save(true)}>
+              <button className="outline" disabled={busy} onClick={() => save(true)}>
                 Save a copy
               </button>
             )}
+          </div>
+          <div className="row">
+            <OpenFile open={openLocal} disabled={busy} />
+            <button className="outline" onClick={download}>
+              <Download />
+              Download file
+            </button>
           </div>
           {saved && (
             <button
@@ -1098,7 +1314,7 @@ function App() {
               Revision history
             </button>
           )}
-          <button className="wide" onClick={projects}>
+          <button className="wide" onClick={() => projects()}>
             <FolderOpen />
             All projects
           </button>
@@ -1114,12 +1330,7 @@ function App() {
             <button
               key={v.revision}
               className="entry version"
-              onClick={() =>
-                run(async () => {
-                  const item = await request('/api/projects/' + v.id + '?revision=' + v.revision)
-                  load(item.project, { ...item, historical: i !== 0 })
-                })
-              }
+              onClick={() => openProject(v.id, i === 0 ? undefined : v.revision)}
             >
               <i>R{v.revision}</i>
               <span>{v.name}</span>
@@ -1132,7 +1343,7 @@ function App() {
             </button>
           ))}
           {versions.length === 100 && <p>Showing the 100 most recent revisions.</p>}
-          <button className="outline wide" onClick={projects}>
+          <button className="outline wide" onClick={() => projects()}>
             <ChevronLeft />
             All projects
           </button>
@@ -1150,6 +1361,10 @@ function App() {
             Sign in through North Star Accounts to save and reopen private projects. Your current setup
             will follow you through sign-in.
           </p>
+          <button className="outline wide" onClick={download}>
+            <Download />
+            Download a file instead
+          </button>
           {import.meta.env.DEV ? (
             <p>Local UI preview. Use the Worker with a registered origin for account features.</p>
           ) : location.hostname.endsWith('.workers.dev') ? (

@@ -55,6 +55,7 @@ const device = z.strictObject({
     'speaker',
     'strip',
     'tray',
+    'outlet',
   ]),
   size: z.tuple([dimension, dimension, dimension]),
   ports: z.array(port).max(128),
