@@ -13,6 +13,7 @@ export type Kind =
   | 'strip'
   | 'tray'
 export type Ratings = {
+  sample?: true
   dataGbps?: number
   powerW?: number
   mode?: string

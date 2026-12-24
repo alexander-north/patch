@@ -523,7 +523,7 @@ function DevicePanel({
             </details>
           )
         })}
-        <p>Enter only confirmed ratings. Leave unverified values blank.</p>
+        <p>Sample ratings are estimates. Confirm or clear them after checking the hardware.</p>
       </section>
       <section>
         {bound ? (

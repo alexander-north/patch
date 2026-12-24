@@ -1,6 +1,6 @@
 # Patch
 
-Patch is public for viewing. The owner is not accepting outside contributions at this time.
+Patch is open source under the [MIT license](LICENSE). Outside contributions are currently paused.
 
 [Open Patch](https://patch.northstarsoftware.com/) to plan the wiring on a standing desk. Choose the **Studio desk** card or [open the example directly](https://patch.northstarsoftware.com/#studio). You can edit the sample without signing in. Use **?** for the controls and build identifier.
 
@@ -28,6 +28,14 @@ Private project access is checked on the Worker using the verified issuer and su
 - **Add point** inserts a clip between two chosen anchors. The Position menu can place two clips around a desktop edge. Double-click a segment for direct placement. Drag the point onto an edge or a visible surface, or hold Alt while dragging to skip snapping. Straight, 90° and elliptical paths are selected per cable. Existing projects keep straight routes.
 - Select a device and use Ctrl+C and Ctrl+V to create an independently editable copy of the entire attachment tree without wiring. One undo removes the whole pasted group. Delete removes an item, with confirmation for attached cables. Use Ctrl+Z to undo. Drag the panel boundaries or the horizontal handles inside each panel to resize. Double-click a handle to reset it.
 - Select a device before **Connect ports** to start with its first available port. Search by device, connector, port label or ID. **Add port** opens a draft. Confirm to apply it to the desk, then save the project to persist it.
+
+### Sample ratings
+
+Stock equipment and supported new connections start with editable **Sample** values. Check each group against your model or cable markings before selecting **Confirm values**. Use **Clear** for unknowns. Manual ports start empty. Reopening a project keeps cleared fields empty.
+
+- Peripheral examples ask for 12 Mb/s and 0.5–1 W. Their USB leads model 480 Mb/s and 2.5 W. See [USB-IF speed terminology](https://www.usb.org/sites/default/files/usb-if_original_logo_usage_guidelines_final_2024.01.29.pdf) and [USB bus power limits](https://compliance.usb.org/index.asp?Format=Standard&UpdateFile=Policies).
+- Display examples request 2560 × 1440 at 60 Hz, 8 bpc RGB without DSC. DisplayPort uses four [HBR2 lanes](https://www.vesa.org/wp-content/uploads/2017/06/VESA-DP-Tech-Update-62117.pdf#page=13) at 5.4 Gb/s each. [Premium High Speed HDMI](https://www.hdmi.org/spec/premiumcable) uses 18 Gb/s. These are raw link rates. A USB-C data rating describes USB traffic independently of video.
+- A 0 W signal path supplies no operating power to the device. Check the separate power input for its modeled load. Example wattages are planning assumptions. Verify actual cable length, certification, supply direction and shared power limits separately.
 
 ### Estimates and limits
 

@@ -13,7 +13,7 @@ function RatingFields({
   values?: Ratings
   change: (values?: Ratings) => void
 }) {
-  function field(key: keyof Ratings) {
+  function field(key: Exclude<keyof Ratings, 'sample'>) {
     return {
       value: values?.[key] ?? '',
       allowBlank: true,
@@ -22,10 +22,13 @@ function RatingFields({
   }
   return (
     <details className="rt-fields">
-      <summary>{heading}</summary>
+      <summary>
+        {heading}
+        {values?.sample && <span className="sample-note"> · Sample</span>}
+      </summary>
       <div role="group" aria-label={heading}>
         <div className="pair">
-          <Field label="Data rate" unit="Gbps" min={0} max={1e6} step={0.01} {...field('dataGbps')} />
+          <Field label="Data rate" unit="Gbps" min={0} max={1e6} step={0.001} {...field('dataGbps')} />
           <Field label="Power" unit="W" min={0} max={1e6} step={0.1} {...field('powerW')} />
         </div>
         <Field label="Resolution or saved display mode" {...field('mode')} />
@@ -42,6 +45,27 @@ function RatingFields({
         </div>
         <Field label="Compression" {...field('compression')} />
         <Field label="Other display conditions" {...field('displayNote')} />
+        {values?.sample && (
+          <>
+            <p>These are planning estimates. Check them against your equipment before confirming.</p>
+            <div className="row">
+              <button
+                type="button"
+                className="outline"
+                onClick={() => {
+                  const confirmed = { ...values }
+                  delete confirmed.sample
+                  change(confirmed)
+                }}
+              >
+                Confirm values
+              </button>
+              <button type="button" onClick={() => change(undefined)}>
+                Clear
+              </button>
+            </div>
+          </>
+        )}
         <p>
           Use one exact configuration, e.g. 3840 × 2160, 144 Hz, 10 bpc and DSC. Leave unknown values
           blank.
@@ -76,7 +100,7 @@ function Result({ check }: { check: RatingCheck }) {
 export function PortRatings({ port, update }: { port: Port; update: (change: Partial<Port>) => void }) {
   return (
     <RatingFields
-      heading="Confirmed port ratings"
+      heading="Port ratings"
       values={port.ratings}
       change={(ratings) => update({ ratings })}
     />
@@ -103,7 +127,7 @@ export function CableRatings({
         change={(needs) => update({ needs })}
       />
       <RatingFields
-        heading="Confirmed cable ratings"
+        heading="Cable ratings"
         values={c.ratings}
         change={(ratings) => update({ ratings })}
       />

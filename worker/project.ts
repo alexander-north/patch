@@ -18,6 +18,7 @@ const attachment = { id, name: label, parent: id, at }
 const end = z.strictObject({ device: id, port: id })
 
 const ratings = z.strictObject({
+  sample: z.literal(true).optional(),
   dataGbps: z.number().nonnegative().max(1e6).optional(),
   powerW: z.number().nonnegative().max(1e6).optional(),
   refreshHz: z.number().positive().max(1e6).optional(),

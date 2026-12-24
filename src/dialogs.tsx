@@ -7,6 +7,7 @@ import { analyze, resolveEnd } from './analysis'
 import { EndpointPicker } from './EndpointPicker'
 import { endpoints, firstPort, sameEnd } from './ports'
 import type { Device, End, Kind, Project, Cable } from './model'
+import { sampleCable } from './sampleRatings'
 import { cable, kinds, nextId, stock } from './example'
 import { Modal, Glyph } from './ui'
 export function Add({
@@ -31,7 +32,7 @@ export function Add({
   }
   return (
     <Modal title="Add equipment" close={close}>
-      <p>Place a generic shape, then edit its measurements and ports in the inspector.</p>
+      <p>Generic parts include sample measurements and ratings. Edit them in the inspector.</p>
       <div className="tiles">
         {(Object.keys(kinds) as Kind[]).map((k) => (
           <button
@@ -70,12 +71,15 @@ export function Connect({
   const [length, set] = useState('2.5')
   const result =
     a && b
-      ? cable(
-          nextId(p.cables, 'C'),
-          resolveEnd(p, a).port?.connector || 'Cable',
-          a,
-          b,
-          length ? Math.round(Number(length) * 1000) : null,
+      ? sampleCable(
+          p,
+          cable(
+            nextId(p.cables, 'C'),
+            resolveEnd(p, a).port?.connector || 'Cable',
+            a,
+            b,
+            length ? Math.round(Number(length) * 1000) : null,
+          ),
         )
       : null
   const occupied = endpoints(p).find((o) => sameEnd(o.end, a))?.usedBy
@@ -129,6 +133,11 @@ export function Connect({
               max={10000}
             />
           </label>
+          {result?.ratings?.sample && (
+            <p>
+              Includes editable sample requirements and cable ratings. Verify them against your hardware.
+            </p>
+          )}
           <p>
             Choose either end first. Input and output roles determine signal direction. Check support
             before installing.

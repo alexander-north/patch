@@ -7,6 +7,7 @@ export type RatingCheck = {
   key: Capability
   label: string
   requested?: string
+  modeOnly?: boolean
   verdict: Verdict
   evidence: string[]
   /** Each physical link contributes a port, a cable and a port. */
@@ -20,7 +21,7 @@ const metrics: Capability[] = ['mode', 'dataGbps', 'powerW']
 // explicitly specified as carrying no power.
 export function setRating(
   ratings: Ratings | undefined,
-  key: keyof Ratings,
+  key: Exclude<keyof Ratings, 'sample'>,
   text: string,
 ): Ratings | undefined {
   const next = { ...ratings }
@@ -33,7 +34,7 @@ export function setRating(
     if (key === 'refreshHz' && n <= 0) return ratings
     next[key] = n
   } else next[key] = value
-  return Object.keys(next).length ? next : undefined
+  return Object.keys(next).some((k) => k !== 'sample') ? next : undefined
 }
 
 function format(key: Capability, ratings?: Ratings) {
@@ -114,8 +115,13 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
       verdict: 'unknown',
       evidence: [],
     }
+    if (
+      c.needs?.sample ||
+      chain.some((item) => item.ratings?.sample && format(key, item.ratings) != null)
+    ) {
+      result.evidence.push('Includes sample values. Verify against the hardware.')
+    }
     if (requested === undefined) return result
-
     if (path === null) result.evidence.push('USB host path unconfirmed. Only this link was checked.')
     if (path) {
       result.label = 'USB data to ' + path.host
@@ -160,10 +166,13 @@ export function compareRatings(p: Project, c: Cable): RatingCheck[] {
           result.evidence.push('Depth or compression entries differ. Specify both in the request.')
           return result
         }
-        if (!c.needs?.depthBpc && !c.needs?.compression)
-          result.evidence.push('Depth and compression unchecked.')
-        else
-          result.evidence.push(c.needs?.depthBpc ? 'Compression unchecked.' : 'Colour depth unchecked.')
+        const partial = c.needs?.depthBpc
+          ? 'Compression unchecked.'
+          : c.needs?.compression
+            ? 'Colour depth unchecked.'
+            : undefined
+        result.modeOnly = true
+        result.evidence.push(partial ?? 'Depth and compression unchecked.')
       }
     } else {
       const need = c.needs?.[key]
@@ -191,6 +200,6 @@ export function hasValues(check: RatingCheck) {
 
 export function verdictText(check: RatingCheck) {
   if (!check.requested) return 'No request'
-  if (check.key === 'mode' && check.verdict === 'matches' && check.evidence.length) return 'Mode only'
+  if (check.modeOnly && check.verdict === 'matches') return 'Mode only'
   return { limited: 'Below target', unknown: 'Unconfirmed', matches: 'Ratings match' }[check.verdict]
 }
