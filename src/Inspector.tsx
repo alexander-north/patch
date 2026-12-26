@@ -1,4 +1,8 @@
 import {
+  RotateCcw,
+  RotateCw,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
   ArrowUp,
   ArrowDown,
   Plus,
@@ -12,9 +16,13 @@ import {
 import type { Anchor, Cable, Device, Port, Vec } from './model'
 import { Divider } from './Panels'
 import { oversize, removeItem, resizeDesk } from './editing'
+import { ScreenSize } from './ScreenSize'
 import { DisplayMount, ArmMount } from './MountControls'
 import { slide, pivot, mounted, canMount, support } from './mounts'
-import { placeDevice } from './placement'
+import { envelope, atGap, edgeGaps, type Edge } from './footprint'
+import { separate, type Conflict } from './fit'
+import { FinishPicker } from './FinishPicker'
+import { fitLegs, turnDevice, placeDevice } from './placement'
 import { motion } from './motion'
 import { useMemo, useState } from 'react'
 import { attachment, reparent } from './anchors'
@@ -29,21 +37,30 @@ import { needsPurchase, purchaseLabel, suggestLength } from './purchase'
 import { desktopCrossings, detours } from './clearance'
 import { EndpointPicker } from './EndpointPicker'
 import { Forwarding } from './Forwarding'
+import { PortPosition } from './PortPosition'
 import { AddPort, PortOptions } from './PortEditor'
 const axes = ['Width', 'Height', 'Depth']
 export function Inspector({
+  clashes,
   p,
   edit,
   selected,
   select,
   connect,
   remove,
-}: Editor & { connect: (device?: string, port?: string) => void; remove: () => void }) {
+}: Editor & {
+  clashes: Conflict[]
+  connect: (device?: string, port?: string) => void
+  remove: () => void
+}) {
   const c = p.cables.find((c) => c.id === selected),
     d = p.devices.find((d) => d.id === selected)
   const desk = p.desk
   const large = oversize(p)
-  function set(k: keyof typeof desk, v: number) {
+  const fixed = desk.min === desk.max
+  const [unresolved, setUnresolved] = useState<{ doc: Editor['p']; id: string }>()
+  const overlapping = clashes.some((hit) => hit.now && (hit.a === selected || hit.b === selected))
+  function set(k: Exclude<keyof typeof desk, 'legs' | 'finish'>, v: number) {
     const next = { ...desk, [k]: v }
     next.height = Math.max(next.min, Math.min(next.max, next.height))
     edit(resizeDesk(p, next))
@@ -58,16 +75,63 @@ export function Inspector({
         {!d && !c && selected !== 'desk' ? (
           <section className="nothing">
             <h2>Nothing selected</h2>
-            <p>Select a device, cable or the standing desk to edit it here.</p>
+            <p>Select a device, cable or the desk to edit it here.</p>
           </section>
         ) : (
           <>
             {!c && (
               <div className="itemheading">
                 <Glyph kind={d?.kind ?? 'desk'} size={21} />
-                <h2>{d?.name ?? 'Standing desk'}</h2>
+                <h2>{d?.name ?? (fixed ? 'Fixed desk' : 'Standing desk')}</h2>
               </div>
             )}
+            {clashes
+              .filter((hit) => hit.a === selected || hit.b === selected)
+              .map((hit) => {
+                const other = hit.a === selected ? hit.b : hit.a
+                const name =
+                  p.devices.find((x) => x.id === other)?.name ?? (fixed ? 'Fixed desk' : 'Standing desk')
+                return (
+                  <div className="fit-notice" key={other}>
+                    <div>
+                      <TriangleAlert size={15} />
+                      {hit.now ? 'Overlaps now' : 'Overlaps at ' + formatLength(hit.height)}
+                    </div>
+                    <button onClick={() => select(other)}>
+                      {other === 'desk' ? '' : other + ' · '}
+                      {name}
+                      <MoveRight />
+                    </button>
+                    {!hit.now && (
+                      <button className="outline" onClick={() => set('height', hit.height)}>
+                        Show height
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            {overlapping &&
+              d?.parent === 'desk' &&
+              d.at[1] >= 0 &&
+              !p.devices.some((item) => item.parent === d.id) && (
+                <div className="find-space">
+                  <button
+                    className="wide outline"
+                    onClick={() => {
+                      const next = separate(p, selected)
+                      if (next) edit(next)
+                      else setUnresolved({ doc: p, id: selected })
+                    }}
+                  >
+                    Find open space
+                  </button>
+                  {unresolved?.doc === p && unresolved.id === selected && (
+                    <p role="status">
+                      No clear position found. Try another angle or move a nearby item.
+                    </p>
+                  )}
+                </div>
+              )}
             {c ? (
               <CablePanel {...{ p, edit, c, select }} />
             ) : d ? (
@@ -89,6 +153,10 @@ export function Inspector({
                       />
                     ))}
                   </div>
+                  <FinishPicker
+                    value={desk.finish}
+                    change={(finish) => edit({ ...p, desk: { ...desk, finish } })}
+                  />
                   {large.length > 0 && (
                     <p className="tight" role="status">
                       Larger than the desktop · {large.map((d) => d.id + ' ' + d.name).join(', ')}.
@@ -97,35 +165,114 @@ export function Inspector({
                 </section>
                 <Divider label="desk dimensions" />
                 <section>
-                  <h3>Height limits</h3>
-                  <div className="pair">
-                    <Field
-                      label="Seated"
-                      value={desk.min}
-                      min={desk.thickness + 1}
-                      max={desk.max - 1}
-                      scale="size"
-                      commit={(s) => set('min', +s)}
-                    />
-                    <Field
-                      label="Standing"
-                      value={desk.max}
-                      min={desk.min + 1}
-                      scale="size"
-                      commit={(s) => set('max', +s)}
-                    />
+                  <div className="row">
+                    <h3>Height</h3>
+                    <div className="segments">
+                      <button
+                        aria-pressed={!fixed}
+                        onClick={() => {
+                          if (fixed)
+                            edit(resizeDesk(p, { ...desk, max: Math.min(100000, desk.height + 500) }))
+                        }}
+                      >
+                        Adjustable
+                      </button>
+                      <button
+                        aria-pressed={fixed}
+                        onClick={() => {
+                          if (!fixed)
+                            edit(
+                              resizeDesk(p, {
+                                ...desk,
+                                min: desk.height,
+                                max: desk.height,
+                                legs: fitLegs(desk),
+                              }),
+                            )
+                        }}
+                      >
+                        Fixed
+                      </button>
+                    </div>
                   </div>
+                  {fixed && (
+                    <>
+                      <label className="field">
+                        Base
+                        <select
+                          value={desk.legs ? 'legs' : 'columns'}
+                          onChange={(e) =>
+                            edit(
+                              resizeDesk(p, {
+                                ...desk,
+                                legs: e.target.value === 'legs' ? fitLegs(desk) : undefined,
+                              }),
+                            )
+                          }
+                        >
+                          <option value="legs">Four square legs</option>
+                          <option value="columns">Two columns</option>
+                        </select>
+                      </label>
+                      {desk.legs && (
+                        <>
+                          <div className="vector">
+                            {(['size', 'side', 'end'] as const).map((key, i) => (
+                              <Field
+                                key={key}
+                                label={['Leg width', 'Side inset', 'End inset'][i]}
+                                value={desk.legs![key]}
+                                min={i === 0 ? 1 : 0}
+                                scale="size"
+                                commit={(s) =>
+                                  edit(resizeDesk(p, { ...desk, legs: { ...desk.legs!, [key]: +s } }))
+                                }
+                              />
+                            ))}
+                          </div>
+                          <p>Measure to the outside of a leg from the side and front edges.</p>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {!fixed && (
+                    <div className="pair">
+                      <Field
+                        label="Seated"
+                        value={desk.min}
+                        min={desk.thickness + 1}
+                        max={desk.max - 1}
+                        scale="size"
+                        commit={(s) => set('min', +s)}
+                      />
+                      <Field
+                        label="Standing"
+                        value={desk.max}
+                        min={desk.min + 1}
+                        scale="size"
+                        commit={(s) => set('max', +s)}
+                      />
+                    </div>
+                  )}
                   <Field
-                    label="Current height"
+                    label={fixed ? 'Floor to surface' : 'Current height'}
                     value={desk.height}
-                    min={desk.min}
-                    max={desk.max}
+                    min={fixed ? desk.thickness + 1 : desk.min}
+                    max={fixed ? 100000 : desk.max}
                     scale="size"
-                    commit={(s) => set('height', +s)}
+                    commit={(s) =>
+                      fixed
+                        ? edit(resizeDesk(p, { ...desk, min: +s, max: +s, height: +s }))
+                        : set('height', +s)
+                    }
                   />
                 </section>
                 <section>
-                  <p>Desk attachments travel together. Equipment attached to the floor stays fixed.</p>
+                  <p>
+                    {fixed
+                      ? 'Height is locked. Choose Adjustable to model desk travel.'
+                      : 'Desk attachments travel together. Equipment attached to the floor stays fixed.'}
+                  </p>
                 </section>
               </>
             )}
@@ -438,6 +585,15 @@ function DevicePanel({
   }
   const port = (s: Port, data: Partial<Port>) =>
     update({ ports: d.ports.map((x) => (x === s ? { ...s, ...data } : x)) })
+  const resize = (size: Vec) =>
+    update({
+      size,
+      ports: d.ports.map((s) => ({
+        ...s,
+        at: s.at.map((n, i) => (n * size[i]) / d.size[i]) as Vec,
+      })),
+    })
+
   const parentArm = p.devices.find((a) => a.kind === 'arm' && a.id === d.parent)
   const display = d.kind === 'arm' ? mounted(p, d) : undefined
   const heightRange: [number, number] | undefined = display
@@ -462,26 +618,43 @@ function DevicePanel({
               exclude={d}
               change={(parent) => update({ parent, at: attachment(p, d, parent) })}
             />
-            <h3>Local position · {unitName()}</h3>
-            <Vector value={d.at} commit={(at) => update({ at })} />
+            <h3>Position · {unitName()}</h3>
+            <Vector
+              labels={['Across (X)', 'Lift (Y)', 'Depth (Z)']}
+              value={d.at}
+              commit={(at) => update({ at })}
+            />
+            <div className="heading-tools">
+              <Field
+                label="Rotation"
+                unit="°"
+                step={0.1}
+                min={-180}
+                max={180}
+                value={d.yaw ?? 0}
+                commit={(s) => edit(turnDevice(p, d, +s))}
+              />
+              <button
+                className="outline"
+                title="Rotate left 90° (Shift+R)"
+                onClick={() => edit(turnDevice(p, d, (d.yaw ?? 0) + 90))}
+              >
+                <RotateCcw />
+              </button>
+              <button
+                className="outline"
+                title="Rotate right 90° (R)"
+                onClick={() => edit(turnDevice(p, d, (d.yaw ?? 0) - 90))}
+              >
+                <RotateCw />
+              </button>
+            </div>
           </>
         )}
+        {d.parent === 'desk' && <EdgeControls {...{ p, d, edit }} />}
         <h3>Dimensions · {unitName()}</h3>
-        <Vector
-          min={1}
-          heightRange={heightRange}
-          value={d.size}
-          labels={axes}
-          commit={(size) =>
-            update({
-              size,
-              ports: d.ports.map((s) => ({
-                ...s,
-                at: s.at.map((n, i) => (n * size[i]) / d.size[i]) as Vec,
-              })),
-            })
-          }
-        />
+        <Vector min={1} heightRange={heightRange} value={d.size} labels={axes} commit={resize} />
+        {d.kind === 'monitor' && <ScreenSize size={d.size} limit={heightRange?.[1]} apply={resize} />}
         {heightRange && (
           <p>
             {display
@@ -490,7 +663,12 @@ function DevicePanel({
             {unitName()} for desktop clearance.
           </p>
         )}
-        <p>{d.profile} · Approximate shape and ports. Verify measurements before buying.</p>
+        <p>
+          {d.kind === 'box'
+            ? 'Custom enclosure. Enter the outside dimensions and add the ports you need.'
+            : (d.profile ?? 'Equipment') +
+              ' · Approximate shape and ports. Verify measurements before buying.'}
+        </p>
         {d.sources?.map((s, i) => (
           <a href={s} key={i} target="_blank" rel="noreferrer">
             Source {i + 1}{' '}
@@ -540,7 +718,7 @@ function DevicePanel({
               </summary>
               <Field label="Label" value={s.name} commit={(name) => port(s, { name })} />
               <PortOptions port={s} update={(change) => port(s, change)} />
-              <Vector value={s.at} commit={(at) => port(s, { at })} />
+              <PortPosition device={d} port={s} commit={(at) => port(s, { at })} />
               <Forwarding device={d} port={s} update={(change) => port(s, change)} />
               <PortRatings port={s} update={(change) => port(s, change)} />
               {links.length ? (
@@ -589,6 +767,49 @@ function DevicePanel({
           </p>
         )}
       </section>
+    </>
+  )
+}
+
+function EdgeControls({ p, d, edit }: Pick<Editor, 'p' | 'edit'> & { d: Device }) {
+  const gaps = edgeGaps(p.desk, d)
+  const box = envelope(d)
+  const [x, y, z] = d.at
+  const move = (at: Vec) => edit(placeDevice(p, d.id, at))
+  return (
+    <>
+      <div className="edge-heading">
+        <h3>{d.kind === 'arm' ? 'Clamp' : 'Desk'} edge gaps</h3>
+        <button
+          title="Centre left to right"
+          disabled={x === -box.x}
+          onClick={() => move([-box.x, y, z])}
+        >
+          <AlignCenterHorizontal />
+        </button>
+        <button
+          title="Centre front to back"
+          disabled={z === -box.z}
+          onClick={() => move([x, y, -box.z])}
+        >
+          <AlignCenterVertical />
+        </button>
+      </div>
+      <div className="pair">
+        {(Object.keys(gaps) as Edge[]).map((edge) => (
+          <Field
+            key={edge}
+            scale="size"
+            label={edge}
+            min={0}
+            value={Math.round(gaps[edge] * 100) / 100}
+            commit={(s) => move(atGap(p.desk, d, edge, +s))}
+          />
+        ))}
+      </div>
+      {Object.values(gaps).some((g) => g < -0.001) && (
+        <p className="tight">Extends past the desktop. Check the size and rotation.</p>
+      )}
     </>
   )
 }

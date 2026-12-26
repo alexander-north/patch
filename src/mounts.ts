@@ -1,7 +1,8 @@
 import type { Device, Project, Vec } from './model'
-import { world } from './geometry'
+import { displayStand, fitTop } from './footprint'
+import { heading, world } from './geometry'
 
-export const standLift = 80
+export { standLift } from './footprint'
 export function mounted(p: Project, arm: Device) {
   return p.devices.find((d) => d.kind === 'monitor' && d.parent === arm.id)
 }
@@ -40,16 +41,10 @@ export function canMount(p: Project, arm: Device, screen: Device) {
 }
 
 export function onStand(p: Project, screen: Device, [x, , z]: Vec): Device {
-  const fit = (n: number, range: number) => Math.sign(n) * Math.min(Math.abs(n), Math.max(0, range / 2))
-  return {
-    ...screen,
-    parent: 'desk',
-    at: [
-      fit(x, p.desk.width - screen.size[0]),
-      standLift,
-      fit(z, p.desk.depth - Math.max(190, screen.size[2])),
-    ],
-  }
+  const angle =
+    screen.parent === 'desk' ? screen.angle : Math.max(-60, Math.min(60, heading(p, screen.id)))
+  const device = { ...screen, ...(angle === undefined ? {} : { angle }), parent: 'desk' }
+  return { ...device, at: fitTop(p.desk, device, [x, displayStand(device).lift, z]) }
 }
 
 export function slide(p: Project, arm: Device, height: number): Project {

@@ -9,6 +9,7 @@ import { endpoints, firstPort, sameEnd } from './ports'
 import type { Device, End, Kind, Project, Cable } from './model'
 import { sampleCable } from './sampleRatings'
 import { cable, kinds, nextId, stock } from './example'
+import { PartPreview } from './DeskPreview'
 import { LengthInput, Modal, Glyph } from './ui'
 import { unitName } from './units'
 export function Add({
@@ -33,20 +34,31 @@ export function Add({
   }
   return (
     <Modal title="Add equipment" close={close}>
-      <p>Generic parts include sample measurements and ratings. Edit them in the inspector.</p>
+      <p>Choose a shape, then edit its dimensions and ports in the inspector.</p>
       <div className="tiles">
-        {(Object.keys(kinds) as Kind[]).map((k) => (
-          <button
-            className="outline"
-            key={k}
-            disabled={p.devices.length >= 256}
-            onClick={() => insert(k)}
-          >
-            <Glyph kind={k} size={20} />
-            {kinds[k]}
-          </button>
-        ))}
+        {(Object.keys(kinds) as Kind[])
+          .filter((k) => k !== 'box')
+          .map((k) => (
+            <button
+              className="outline"
+              key={k}
+              disabled={p.devices.length >= 256}
+              onClick={() => insert(k)}
+            >
+              <PartPreview kind={k} />
+              {kinds[k]}
+            </button>
+          ))}
       </div>
+      <button
+        type="button"
+        className="wide outline custom-device"
+        disabled={p.devices.length >= 256}
+        onClick={() => insert('box')}
+      >
+        <Glyph kind="box" />
+        Custom device <small>Blank enclosure · add your own ports</small>
+      </button>
       {signedIn && <SavedEquipment p={p} add={add} />}
       <Catalogue p={p} signedIn={signedIn} add={add} />
     </Modal>
@@ -169,14 +181,26 @@ export function Guide({ close }: { close: () => void }) {
         monitor. Click empty space to deselect or drag to pan. Scroll to zoom. Choose mm / m in the
         status bar for inches and feet.
       </p>
+      <h3>Measure and align</h3>
+      <p>
+        Plan shows gaps from the selected item to the desktop edges. Drag to align centres or edges. Turn
+        equipment with the round corner grip. Measure between two points in plan, including corners and
+        ports. Hold Alt to skip snapping. Press Escape to finish. Use the focus button beside zoom to
+        inspect a small part.
+      </p>
+      <p>
+        Choose Custom device to start with an empty enclosure. Use Add port to pick a face and click the
+        socket centre, or measure from the left and bottom as you look at that face from outside. Check
+        overlap warnings before moving the desk. Show height takes you to a conflict during travel.
+      </p>
       <h3>Wire and route</h3>
       <p>
         Drag between ports in Schematic, or use Connect ports. Moving a symbol leaves its physical
-        position unchanged. Double-click a drawn cable in Workspace or choose + Clip to add a route
+        position unchanged. Double-click a drawn cable in Workspace or choose Add point to add a route
         point. Drag a clip to snap to a surface. Hold Alt to move freely. In Clip, choose a desktop edge
-        to wrap the run underneath. Cable bends changes the route and measured length. If a run passes
-        through the desktop, select it for a suggested route. Leave Installed blank for cables you still
-        need. Blueprint lists common lengths to buy.
+        to wrap the run underneath. Changing a bend updates the measured length. If a run passes through
+        the desktop, select it for a suggested route. Leave Installed blank for cables you still need.
+        Blueprint lists common lengths to buy.
       </p>
       <h3>Save and print</h3>
       <p>
@@ -188,9 +212,10 @@ export function Guide({ close }: { close: () => void }) {
       <h3>Shortcuts</h3>
       <p>
         Ctrl+C copies a device and its attached children. Ctrl+V adds an independent copy. Delete or
-        Backspace removes the selection. Arrow keys move a device 10 mm, or 1 mm with Shift. Ctrl+Z
-        undoes, Ctrl+Shift+Z or Ctrl+Y redoes. Esc stops travel or restores a split. Press ? to reopen
-        this guide.
+        Backspace removes the selection. R turns equipment 90° clockwise, Shift+R turns it back. Use the
+        inspector for exact angles and edge gaps. Arrow keys move a device 10 mm, or 1 mm with Shift.
+        Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. Esc stops travel or restores a split. Press ? to
+        reopen this guide.
       </p>
       <div className="row">
         <span className="mono">Build {import.meta.env.PATCH_BUILD}</span>

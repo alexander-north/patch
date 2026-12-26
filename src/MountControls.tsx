@@ -1,5 +1,8 @@
 import type { Device } from './model'
-import { Field, type Editor } from './ui'
+import { separate, conflicts } from './fit'
+import { stock as solids } from './stock'
+import { displayStand } from './footprint'
+import { Field, Vector, type Editor } from './ui'
 import { unitName } from './units'
 import { angleFor, setAngle } from './arms'
 import { canMount, mounted, pivot, limits, support, orient, slide } from './mounts'
@@ -102,6 +105,7 @@ export function DisplayMount(props: Props) {
   const { p, d, edit, select } = props
   const arms = p.devices.filter((a) => a.kind === 'arm')
   const arm = arms.find((a) => a.id === d.parent)
+  const base = displayStand(d)
   const swivel = arm ?? d
   const [w, h, z] = d.size
   const blocked = arm && !canMount(p, arm, { ...d, size: [h, w, z] })
@@ -111,15 +115,13 @@ export function DisplayMount(props: Props) {
         Display support
         <select
           value={arm?.id ?? 'desk'}
-          onChange={(e) =>
-            edit(
-              support(
-                p,
-                d,
-                arms.find((a) => a.id === e.target.value),
-              ),
-            )
-          }
+          onChange={(e) => {
+            const next = arms.find((a) => a.id === e.target.value)
+            const result = support(p, d, next)
+            const blocked =
+              !next && conflicts(result, solids(result)).some((hit) => hit.a === d.id || hit.b === d.id)
+            edit(blocked ? (separate(result, d.id) ?? result) : result)
+          }}
         >
           <option value="desk">Desktop stand</option>
           {arms.map((a) => (
@@ -143,7 +145,21 @@ export function DisplayMount(props: Props) {
           <Lift {...props} d={arm} />
         </>
       ) : (
-        <Position {...props} />
+        <>
+          <Position {...props} />
+          <details className="stand-options">
+            <summary>Stand dimensions</summary>
+            <Vector
+              labels={['Width', 'Depth', 'Clearance']}
+              min={1}
+              value={[base.width, base.depth, base.lift]}
+              commit={([width, depth, lift]) =>
+                edit(support(p, { ...d, stand: { width, depth, lift } }))
+              }
+            />
+            <p>Measure the base, then the gap from the desktop to the bottom of the display.</p>
+          </details>
+        </>
       )}
       <Field
         label={arm ? 'Arm rotation' : 'Stand rotation'}

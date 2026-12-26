@@ -3,9 +3,11 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import type { Device, Project, View, WorkspaceProps } from './model'
 import type { Point, projection } from './drawing'
 import { path } from './drawing'
-import { angleFor, setAngle } from './arms'
+import { RotateCw } from 'lucide-react'
+import { turnDevice } from './placement'
+import { angleFor, setAngle, swivels } from './arms'
 import { limits, mounted, slide, pivot as joint, orient, canMount } from './mounts'
-import { world } from './geometry'
+import { heading, world } from './geometry'
 import { formatLength } from './units'
 
 type Camera = ReturnType<typeof projection>
@@ -29,7 +31,9 @@ function atHeight(p: Project, height: number): Project {
 /** Orthographic foreshortening matters when dragging in the three-quarter view. */
 export function pullDesk(p: Project, camera: Camera, dy: number): Project {
   const perMillimetre = camera.matrix.elements[5]
-  return Math.abs(perMillimetre) < 1e-8 ? p : atHeight(p, p.desk.height + dy / perMillimetre)
+  return p.desk.min === p.desk.max || Math.abs(perMillimetre) < 1e-8
+    ? p
+    : atHeight(p, p.desk.height + dy / perMillimetre)
 }
 
 export function dialPoint(dial: Dial, angle: number): Point {
@@ -102,22 +106,41 @@ type ControlProps = {
   camera: Camera
   onChange: Props['onChange']
   lift?: Device
-  arm?: Device
+  rotor?: Device
   dial?: Dial
   children: (active: boolean) => ReactNode
 }
-function Control({ project, camera, onChange, arm, lift, dial, children }: ControlProps) {
+function Control({ project, camera, onChange, rotor, lift, dial, children }: ControlProps) {
   const drag = useRef<Drag | null>(null)
   const [active, setActive] = useState(false)
-  const name = arm ? arm.id + ' rotation' : lift ? lift.id + ' joint height' : 'Desk height'
-  const value = arm ? angleFor(project, arm.id) : lift ? joint(project, lift) : project.desk.height
-  const { min, max } = arm
-    ? { min: -60, max: 60 }
-    : lift
-      ? limits(lift, mounted(project, lift))
-      : project.desk
+  const free = rotor && !swivels(rotor)
+  function rotate(p: Project, degrees: number, snap = false) {
+    if (!free) return setAngle(p, rotor!.id, Math.round(degrees))
+    const nearest = Math.round(degrees / 15) * 15
+    const angle = snap && Math.abs(nearest - degrees) < 2.5 ? nearest : Math.round(degrees * 10) / 10
+    return turnDevice(
+      p,
+      p.devices.find((d) => d.id === rotor!.id)!,
+      angle,
+    )
+  }
+  const name = rotor ? rotor.id + ' rotation' : lift ? lift.id + ' joint height' : 'Desk height'
+  const value = free
+    ? (rotor.yaw ?? 0)
+    : rotor
+      ? angleFor(project, rotor.id)
+      : lift
+        ? joint(project, lift)
+        : project.desk.height
+  const { min, max } = free
+    ? { min: -180, max: 180 }
+    : rotor
+      ? { min: -60, max: 60 }
+      : lift
+        ? limits(lift, mounted(project, lift))
+        : project.desk
   function key(e: KeyboardEvent<SVGGElement>) {
-    const step = e.shiftKey ? (arm ? 5 : 50) : arm ? 1 : 10
+    const step = e.shiftKey ? (rotor ? 5 : 50) : rotor ? 1 : 10
     const values: Record<string, number> = {
       ArrowLeft: value - step,
       ArrowDown: value - step,
@@ -125,17 +148,14 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
       ArrowUp: value + step,
       Home: min,
       End: max,
-      PageUp: value + (arm ? 15 : 100),
-      PageDown: value - (arm ? 15 : 100),
+      PageUp: value + (rotor ? 15 : 100),
+      PageDown: value - (rotor ? 15 : 100),
     }
     if (!Object.hasOwn(values, e.key)) return
     e.preventDefault()
     e.stopPropagation()
     const n = values[e.key]
-    onChange(
-      arm ? setAngle(project, arm.id, n) : lift ? slide(project, lift, n) : atHeight(project, n),
-      false,
-    )
+    onChange(rotor ? rotate(project, n) : lift ? slide(project, lift, n) : atHeight(project, n), false)
   }
   function down(e: PointerEvent<SVGGElement>) {
     e.stopPropagation()
@@ -146,15 +166,15 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
     drag.current = { id: e.pointerId, initial: project, start: [e.clientX, e.clientY], camera, dial }
     e.currentTarget.setPointerCapture(e.pointerId)
     setActive(true)
-    if (dial && arm) {
+    if (dial && rotor) {
       const target = Math.round(dialAngle(dial, local))
       const knob = dialPoint(dial, value)
       drag.current.knob = knob
       // A click on the track jumps to that angle. A press on the knob
       // preserves the grab offset, including on a small touch target.
-      if (Math.hypot(local[0] - knob[0], local[1] - knob[1]) > 14) {
+      if (!free && Math.hypot(local[0] - knob[0], local[1] - knob[1]) > 14) {
         drag.current.knob = local
-        drag.current.last = setAngle(project, arm.id, target)
+        drag.current.last = setAngle(project, rotor.id, target)
         onChange(drag.current.last, true)
       }
     }
@@ -166,10 +186,10 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
     const dx = e.clientX - d.start[0],
       dy = e.clientY - d.start[1]
     if (!d.last && Math.hypot(dx, dy) < 1) return
-    if (d.dial && d.knob && arm) {
+    if (d.dial && d.knob && rotor) {
       const [x, y] = d.knob
       const degrees = dialAngle(d.dial, [x + dx, y + dy])
-      d.last = setAngle(d.initial, arm.id, Math.round(degrees))
+      d.last = rotate(d.initial, degrees, !e.altKey)
     } else if (lift) {
       const fixed = d.initial.devices.find((a) => a.id === lift.id)!
       const scale = d.camera.matrix.elements[5]
@@ -194,8 +214,8 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={value}
-      aria-valuetext={arm ? value + '°' : formatLength(value)}
-      aria-orientation={arm ? 'horizontal' : 'vertical'}
+      aria-valuetext={rotor ? value + '°' : formatLength(value)}
+      aria-orientation={rotor ? 'horizontal' : 'vertical'}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={finish}
@@ -209,7 +229,7 @@ function Control({ project, camera, onChange, arm, lift, dial, children }: Contr
       }}
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
-      style={{ cursor: arm ? 'grab' : 'ns-resize', touchAction: 'none' }}
+      style={{ cursor: rotor ? 'grab' : 'ns-resize', touchAction: 'none' }}
     >
       <title>{name + ' · Drag or use arrow keys'}</title>
       {children(active)}
@@ -235,6 +255,47 @@ function tag(x: number, y: number, text: string) {
   )
 }
 
+// Extend the rear corner of the part with a constant screen-space grip.
+// Invert the parent heading so the slider always edits the local angle.
+export function equipmentDial(p: Project, device: Device, camera: Camera) {
+  const origin = camera.point(world(p, device.id, [0, 0, 0]))
+  const [w, , d] = device.size
+  const radius = (Math.hypot(w, d) * camera.scale) / 2
+  const bearing = Math.atan2(-d, w) - (heading(p, device.parent) * Math.PI) / 180
+  const x = Math.cos(bearing) * (radius + 28),
+    y = Math.sin(bearing) * (radius + 28)
+  const dial: Dial = { origin, u: [y, -x], v: [x, y] }
+  const knob = dialPoint(dial, device.yaw ?? 0)
+  const corner = origin.map((n, i) => n + ((knob[i] - n) * radius) / (radius + 28)) as Point
+  return { dial, corner, knob }
+}
+
+function TurnGrip({
+  project,
+  camera,
+  onChange,
+  rotor,
+}: Pick<Props, 'project' | 'camera' | 'onChange'> & { rotor: Device }) {
+  const { dial, corner, knob } = equipmentDial(project, rotor, camera)
+  const [x, y] = knob
+  return (
+    <Control {...{ project, camera, onChange, dial, rotor }}>
+      {(active) => (
+        <>
+          <path d={path([corner, knob])} pointerEvents="none" stroke={ink} />
+          <g transform={'translate(' + x + ' ' + y + ')'}>
+            <circle r={16} fill="transparent" />
+            <circle r={11} fill={active ? ink : paper} stroke={ink} strokeWidth="1.4" />
+            <RotateCw x="-6.5" y="-6.5" size={13} color={active ? paper : ink} pointerEvents="none" />
+          </g>
+          {active &&
+            tag(clamp(x, 40, camera.width - 40), y > 80 ? y - 25 : y + 25, (rotor.yaw ?? 0) + '°')}
+        </>
+      )}
+    </Control>
+  )
+}
+
 export function Handles({ project, camera, view, selected, onChange, hidden }: Props) {
   const omitted = new Set(hidden ?? (project.workspace as { hidden?: string[] } | undefined)?.hidden)
   const { width, depth, height } = project.desk
@@ -252,10 +313,14 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
   )
   const swivel = screen?.parent === 'desk' ? screen : lift
   const arms = screen && swivel ? [swivel] : []
+  const rotor =
+    view === 'Top' &&
+    !omitted.has(selected) &&
+    project.devices.find((d) => d.id === selected && d.kind !== 'monitor' && d.kind !== 'arm')
   if (camera.width < 118 || camera.height < 125) return null
   return (
     <g strokeLinecap="round" strokeLinejoin="round" className="pw-handles">
-      {view !== 'Top' && !omitted.has('desk') && (
+      {view !== 'Top' && project.desk.max > project.desk.min && !omitted.has('desk') && (
         <Control {...{ project, camera, onChange }}>
           {(active) => (
             <>
@@ -292,6 +357,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
           )}
         </Control>
       )}
+      {rotor && <TurnGrip {...{ project, camera, onChange, rotor }} />}
       {arms.map((arm) => {
         const { dial, pivot } = armDial(project, arm, camera, view)
         if (!pivot.every(Number.isFinite)) return null
@@ -299,7 +365,7 @@ export function Handles({ project, camera, view, selected, onChange, hidden }: P
         const knob = dialPoint(dial, value)
         const arc = path(ticks.map((a) => dialPoint(dial, a)))
         return (
-          <Control key={arm.id} {...{ project, camera, onChange, dial, arm }}>
+          <Control key={arm.id} {...{ project, camera, onChange, dial, rotor: arm }}>
             {(active) => (
               <>
                 <g pointerEvents="none" opacity={active ? 1 : 0.86}>

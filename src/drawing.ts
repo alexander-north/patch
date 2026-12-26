@@ -1,5 +1,6 @@
 import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
+import { standParts } from './footprint'
 import type { Solid } from './stock'
 import { cableLine, travel, world } from './geometry'
 
@@ -85,6 +86,12 @@ export function projection(
     const depths = device.kind === 'arm' ? [-Math.max(0.75 * dx, dz / 2), dz] : [-dz / 2, dz / 2]
     for (const x of [-halfWidth, halfWidth])
       for (const z of depths) for (const y of [0, dy]) includeTravel(device.id, [x, y, z])
+    if (device.kind === 'monitor' && device.parent === 'desk' && device.at[1] > 0) {
+      for (const [x, y, z, w, h, d] of standParts(device))
+        for (const a of [-1, 1])
+          for (const b of [-1, 1])
+            for (const sy of [y, y + h]) includeTravel(device.id, [x + (a * w) / 2, sy, z + (b * d) / 2])
+    }
     for (const port of device.ports) includeTravel(device.id, port.at)
   }
   for (const cable of project.cables) {
@@ -142,6 +149,38 @@ export function projection(
       return [(view === 'Back' ? -dx : dx) / scale, vertical, 0]
     },
   }
+}
+
+/** Frame the visible geometry of a selection in the same fitted coordinates
+ * used for zoom and pan. Keep room for the controls above and below. */
+export function frameSelection(
+  p: Project,
+  solids: Solid[],
+  id: string,
+  view: View,
+  w: number,
+  h: number,
+): CameraState {
+  const camera = projection(p, view, w, h, initialCamera, true)
+  const bounds = new Box3()
+  for (const s of solids) {
+    if (s.id !== id) continue
+    const matrix = new Matrix4().multiplyMatrices(camera.matrix, s.object.matrixWorld)
+    for (const f of s.faces)
+      for (const point of f.points) bounds.expandByPoint(new Vector3(...point).applyMatrix4(matrix))
+  }
+  const cable = p.cables.find((c) => c.id === id)
+  if (cable)
+    for (const point of cableLine(p, cable))
+      bounds.expandByPoint(new Vector3(...point).applyMatrix4(camera.matrix))
+  if (bounds.isEmpty()) return initialCamera
+  const center = bounds.getCenter(new Vector3()),
+    extent = bounds.getSize(new Vector3())
+  const zoom = Math.max(
+    0.4,
+    Math.min(10, (w * 0.78) / Math.max(1, extent.x), (h * 0.7) / Math.max(1, extent.y)),
+  )
+  return { zoom, pan: [(w / 2 - center.x) * zoom, (h / 2 - center.y) * zoom] }
 }
 
 export function projectPoint(v: Vec, matrix: Matrix4): Point {
@@ -213,6 +252,7 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
       id: solid.id,
       key: i,
       polygons: faces.map((f) => ({
+        top: f.normal[1] === 1,
         shape: draw(f.points) + 'Z',
         fill: f.fill,
         details: f.detail.map((line) => ({

@@ -31,6 +31,7 @@ export const icons = {
   tray: Box,
   strip: Plug,
   outlet: Power,
+  box: Box,
   desk: Table2,
   cable: Wire,
 }
@@ -119,7 +120,9 @@ export function Field({
             }
             const n = scale ? fromInput(+t, scale) : +t
             const clean = t && numeric ? String(Math.max(min, Math.min(max, n))) : t
-            set(show(clean))
+            // A support constraint may reject the edit or clamp back to the old value.
+            // The committed value arrives through the prop.
+            set(shown)
             if (clean !== String(value)) commit(clean)
           }}
         />

@@ -1,19 +1,33 @@
 import { motion } from './motion'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
+import {
+  Focus,
+  Ruler as RulerIcon,
+  Box,
+  PanelsTopLeft,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  Scan,
+} from 'lucide-react'
 import type { Project, Vec, View, WorkspaceProps } from './model'
 import { measure, cableLine, world } from './geometry'
 import { ReachSummary } from './ui'
-import { formatRun, plain } from './units'
+import { useUnits, formatLength, formatRun, plain, unitName } from './units'
 import { desktopCrossings } from './clearance'
 import { CableTubes } from './CableTubes'
 import { Handles, pullDesk } from './Handles'
 import { addOnLine, snapClip } from './snapping'
-import { initialCamera, path, projection, surfaces } from './drawing'
+import { frameSelection, initialCamera, path, projection, surfaces } from './drawing'
 import type { CameraState, Point } from './drawing'
 import { stock } from './stock'
 
+import { finishes } from './finishes'
+import { SurfaceLight } from './SurfaceLight'
+import { PlanGrid, PlanGaps, Guides, Ruler, type Mark } from './PlanOverlay'
+import { align, targets, measurePoint, gridStep, type Guide } from './plan'
 import { moved } from './placement'
 import './workspace.css'
 
@@ -30,6 +44,7 @@ type DrawingProps = {
   camera: ReturnType<typeof projection>
   width: number
   height: number
+  preview?: boolean
   print?: boolean
   hidden?: string[]
 }
@@ -70,7 +85,7 @@ function Dimension({ a, b, offset, text }: { a: Point; b: Point; offset: number;
   )
 }
 
-function Drawing({
+export const Drawing = memo(function Drawing({
   project,
   view,
   xray,
@@ -80,10 +95,18 @@ function Drawing({
   width,
   height,
   print,
+  preview,
   hidden = [],
 }: DrawingProps) {
+  useUnits()
   const { width: w, depth: d, height: h } = project.desk
   const p = camera.point
+  const uid = 'scene' + useId().replace(/[^a-z0-9]/gi, '')
+  const [startColor, endColor] = finishes[project.desk.finish ?? 'Maple']
+  const light = !print && !xray && (view === 'Perspective' || view === 'Top')
+  const tabletop =
+    path([p([-w / 2, h, -d / 2]), p([w / 2, h, -d / 2]), p([w / 2, h, d / 2]), p([-w / 2, h, d / 2])]) +
+    'Z'
   const colors = print ? graphite : orange
   const front = view === 'Front' || view === 'Back'
   const side = view === 'Side' || view === 'Left'
@@ -91,7 +114,7 @@ function Drawing({
   const A = p([(-right * w) / 2, 0, d / 2]),
     B = p([(right * w) / 2, 0, d / 2]),
     C = p([w / 2, 0, -d / 2])
-  const showSelection = selected && !print
+  const showSelection = selected && !print && !preview
   const layers = useMemo(() => {
     const result = surfaces(solids, camera)
     if (xray) {
@@ -107,6 +130,20 @@ function Drawing({
     rightEnd: Point = view === 'Left' ? B : side ? C : B
   return (
     <>
+      <defs>
+        <clipPath id={uid + 'top'}>
+          <path d={tabletop} />
+        </clipPath>
+        <linearGradient id={uid + 'glass'} x2="0.8" y2="1">
+          <stop stopColor="#edf4f0" />
+          <stop offset=".6" stopColor="#c9dfdb" />
+          <stop offset="1" stopColor="#a9c6c3" />
+        </linearGradient>
+        <linearGradient id={uid + 'finish'} x2=".95" y2=".3">
+          <stop stopColor={startColor} />
+          <stop offset="1" stopColor={endColor} />
+        </linearGradient>
+      </defs>
       <g pointerEvents="none" opacity={hidden.includes('desk') ? 0 : 1}>
         {front || side ? (
           <path
@@ -124,17 +161,8 @@ function Drawing({
             strokeDasharray="4 4"
           />
         )}
-        {[-1, 1].map((s) => (
-          <path
-            key={s}
-            d={path([p([s * w * 0.42, 0, -d * 0.44]), p([s * w * 0.42, 0, d * 0.44])])}
-            stroke="#585850"
-            strokeWidth={Math.max(4, camera.scale * 115)}
-            opacity={view === 'Perspective' ? 0.08 : 0}
-            strokeLinecap="round"
-          />
-        ))}
       </g>
+      {light && view === 'Perspective' && <SurfaceLight {...{ solids, camera, hidden }} level={0} />}
       <g strokeLinejoin="round" strokeLinecap="round">
         {layers.map(({ id, key, polygons }) => {
           const device = project.devices.find((item) => item.id === id)
@@ -153,17 +181,46 @@ function Drawing({
               strokeWidth={active ? 1.65 : 1.02}
             >
               <title>
-                {device ? device.id + ' · ' + device.name + ' · drag to move' : 'Standing desk'}
+                {device
+                  ? device.id + ' · ' + device.name + ' · drag to move'
+                  : project.desk.min === project.desk.max
+                    ? 'Fixed desk'
+                    : 'Standing desk'}
               </title>
               {polygons.map((face, i) => (
                 <g key={i}>
-                  <path d={face.shape} fill={ghost ? 'none' : active ? '#fff2df' : face.fill} />
+                  <path
+                    d={face.shape}
+                    fill={
+                      ghost
+                        ? 'none'
+                        : id === 'desk' && key === 0 && face.top
+                          ? print || view === 'Top'
+                            ? '#fffefa'
+                            : 'url(#' + uid + 'finish)'
+                          : active && id !== 'desk'
+                            ? '#fff2df'
+                            : face.fill
+                    }
+                  />
+                  {light && !ghost && id === 'desk' && key === 0 && face.top && (
+                    <g clipPath={'url(#' + uid + 'top)'}>
+                      <SurfaceLight {...{ solids, camera, hidden }} level={h} />
+                    </g>
+                  )}
+                  {view === 'Top' && !print && !ghost && key === 0 && face.top && (
+                    <PlanGrid {...{ camera, project }} />
+                  )}
                   {!ghost &&
                     face.details.map((line, j) => (
                       <path
                         key={j}
                         d={line.shape}
-                        fill={line.fill || 'none'}
+                        fill={
+                          !print && line.fill === '#e1eeeb'
+                            ? 'url(#' + uid + 'glass)'
+                            : line.fill || 'none'
+                        }
                         strokeWidth={line.weight}
                       />
                     ))}
@@ -177,6 +234,7 @@ function Drawing({
         {project.devices.map(
           (item) =>
             !hidden.includes(item.id) &&
+            !preview &&
             (xray || selected === item.id) &&
             item.ports.map((port) => {
               const pos = world(project, item.id, port.at)
@@ -201,7 +259,7 @@ function Drawing({
         )}
       </g>
       <CableTubes {...{ project, selected, solids, camera, hidden, xray, print }} />
-      {!hidden.includes('desk') && width > 200 && height > 160 && (
+      {!preview && !hidden.includes('desk') && width > 200 && height > 160 && (
         <>
           <Dimension a={left} b={rightEnd} offset={19} text={plain(side ? d : w)} />
           {view === 'Top' ? (
@@ -218,7 +276,7 @@ function Drawing({
       )}
     </>
   )
-}
+})
 
 // Arrange leader labels in two columns outside the drawing. Preserve their
 // vertical order so that a group of nearby sockets remains distinguishable.
@@ -365,6 +423,40 @@ function Pane({
   const [state, setState] = useState(initialCamera)
   const [snap, hint] = useState<string>()
   const drag = useRef<Drag | null>(null)
+  const [guides, setGuides] = useState<Guide[]>([])
+  const [ruling, setRuling] = useState(false)
+  const [marks, setMarks] = useState<Mark[]>([])
+  const [hover, setHover] = useState<Mark>()
+  const measuring = ruling && view === 'Top'
+  const points = useMemo(() => (measuring ? targets(project, hidden) : []), [project, hidden, measuring])
+  const item = project.devices.find((d) => d.id === selected && !hidden.includes(d.id))
+  function resetRule() {
+    setRuling(false)
+    setMarks([])
+    setHover(undefined)
+  }
+  useEffect(() => {
+    if (view !== 'Top') resetRule()
+  }, [view])
+  useEffect(() => {
+    setMarks([])
+    setHover(undefined)
+  }, [project])
+  useEffect(() => {
+    if (!measuring) return
+    function dismiss(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        e.stopImmediatePropagation()
+        resetRule()
+      }
+    }
+    window.addEventListener('keydown', dismiss, true)
+    return () => window.removeEventListener('keydown', dismiss, true)
+  }, [measuring])
+  function locate(e: ReactPointerEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return measurePoint(camera, [e.clientX - rect.left, e.clientY - rect.top], e.altKey ? [] : points)
+  }
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       setSize([Math.max(1, entry.contentRect.width), Math.max(1, entry.contentRect.height)])
@@ -379,7 +471,7 @@ function Pane({
   useLayoutEffect(() => setState(initialCamera), [layout, view, width, height])
   function zoom(factor: number, focus?: Point) {
     setState((old) => {
-      const zoom = Math.max(0.4, Math.min(6, old.zoom * factor))
+      const zoom = Math.max(0.4, Math.min(10, old.zoom * factor))
       const change = zoom / old.zoom,
         [x, y] = focus ?? [0, 0]
       return { zoom, pan: [x + (old.pan[0] - x) * change, y + (old.pan[1] - y) * change] }
@@ -405,6 +497,12 @@ function Pane({
   }, [])
   function down(e: ReactPointerEvent<SVGSVGElement>) {
     if (drag.current || e.button > 1) return
+    if (measuring && e.button === 0) {
+      const mark = locate(e)
+      setMarks(marks.length === 1 ? [marks[0], mark] : [mark])
+      setHover(undefined)
+      return
+    }
     const target = e.target as Element
     const id = e.button === 1 ? '' : target.closest('[data-id]')?.getAttribute('data-id') || ''
     const clip = target.closest('[data-clip]')?.getAttribute('data-clip')
@@ -423,6 +521,7 @@ function Pane({
   }
   function move(e: ReactPointerEvent<SVGSVGElement>) {
     const start = drag.current
+    if (!start && measuring && marks.length < 2) setHover(locate(e))
     if (!start || start.pointer !== e.pointerId) return
     const dx = e.clientX - start.x,
       dy = e.clientY - start.y
@@ -433,14 +532,27 @@ function Pane({
       return
     }
     if (start.id === 'desk') {
-      if (view === 'Top') return
+      if (view === 'Top' || project.desk.min === project.desk.max) return
       start.result = pullDesk(start.initial, start.camera, dy)
     } else {
       const delta = start.camera.delta(dx, dy, start.clip != null)
-      start.result = moved(start.initial, start.id, start.clip, delta, hidden)
+      start.result = moved(start.initial, start.id, start.clip, delta, hidden, !e.altKey)
       const screen = start.result.devices.find((d) => d.id === start.id && d.kind === 'monitor')
       if (screen && start.initial.devices.find((d) => d.id === start.id)?.parent === 'desk')
         hint(screen.parent === 'desk' ? undefined : 'Snap to ' + screen.parent)
+      if (
+        start.clip == null &&
+        start.result !== start.initial &&
+        (view === 'Top' || view === 'Perspective')
+      ) {
+        const { project: aligned, guides: lines } = e.altKey
+          ? { project: start.result, guides: [] }
+          : align(start.result, start.id, start.camera.scale, hidden, delta)
+        start.result = aligned
+        setGuides(lines)
+        if (screen?.parent === 'desk' || !screen)
+          hint(lines.length ? [...new Set(lines.map((l) => l.label))].join(' · ') : undefined)
+      }
       if (start.clip != null) {
         const wire = start.result.cables.find((c) => c.id === start.id)!
         const rect = e.currentTarget.getBoundingClientRect()
@@ -464,26 +576,38 @@ function Pane({
     const start = drag.current
     if (!start || start.pointer !== e.pointerId) return
     drag.current = null
+    setGuides([])
     hint(undefined)
     if (!start.id && !start.panned && e.type === 'pointerup' && e.button === 0) onSelect('')
-    if (start.result && start.result !== start.initial) onChange(start.result, false)
+    if (start.result && start.result !== start.initial)
+      onChange(e.type === 'pointercancel' ? start.initial : start.result, false)
   }
 
   const Expand = layout === 'single' ? Minimize2 : Maximize2
   const expandTitle = layout === 'single' ? 'Restore panes' : 'Expand pane'
   const cable = project.cables.find((c) => c.id === selected)
-  const reach = cable && measure(project, cable)
-  const crosses = !!cable && !!reach && desktopCrossings(project, cable, reach).length > 0
+  const reach = useMemo(() => cable && measure(project, cable), [project, cable])
+  const crosses = useMemo(
+    () => !!cable && !!reach && desktopCrossings(project, cable, reach).length > 0,
+    [project, cable, reach],
+  )
   return (
-    <div className="pw-pane" ref={wrap}>
+    <div
+      className="pw-pane"
+      data-plan={view === 'Top' || undefined}
+      data-locked={project.desk.min === project.desk.max || undefined}
+      ref={wrap}
+    >
       <svg
         ref={sheet}
-        className="pw-paper"
+        className={measuring ? 'pw-paper measuring' : 'pw-paper'}
+        onPointerLeave={() => setHover(undefined)}
         width={width}
         height={height}
         aria-label={view + ' physical workspace'}
         onPointerDown={down}
         onDoubleClick={(e) => {
+          if (measuring) return
           // Pointer capture routes clicks to the SVG. Hit-test the release point
           // so a double-click still addresses the visible segment.
           const target = document.elementFromPoint(e.clientX, e.clientY)
@@ -509,7 +633,15 @@ function Pane({
         onPointerCancel={finish}
       >
         <Drawing {...{ project, view, xray, selected, solids, camera, width, height, hidden }} />
-        <Handles {...{ project, camera, view, selected, onChange, hidden }} />
+        {!measuring && view === 'Top' && item?.parent === 'desk' && !hidden.includes('desk') && (
+          <PlanGaps {...{ project, camera, item }} />
+        )}
+        {guides.length > 0 && <Guides {...{ project, camera, guides }} />}
+        {measuring ? (
+          <Ruler camera={camera} marks={hover && marks.length < 2 ? [...marks, hover] : marks} />
+        ) : (
+          <Handles {...{ project, camera, view, selected, onChange, hidden }} />
+        )}
       </svg>
       {snap && <div className="snap-hint">{snap}</div>}
       <select
@@ -538,6 +670,58 @@ function Pane({
           </option>
         ))}
       </select>
+      {width > 285 && (
+        <div className="plan-tools">
+          <button
+            title={view === 'Top' ? 'Three-quarter view' : 'Top-down view'}
+            onClick={() => onView(index, view === 'Top' ? 'Perspective' : 'Top')}
+          >
+            {view === 'Top' ? <Box /> : <PanelsTopLeft />}
+            {width > 405 && (view === 'Top' ? '3D' : 'Plan')}
+          </button>
+          <button
+            title="Measure in plan"
+            aria-pressed={measuring}
+            onClick={() => {
+              if (measuring) resetRule()
+              else {
+                onView(index, 'Top')
+                setRuling(true)
+                setMarks([])
+              }
+            }}
+          >
+            <RulerIcon />
+            {width > 485 && 'Measure'}
+          </button>
+        </div>
+      )}
+      {measuring && (
+        <div className="measure-tip" role="status">
+          {marks.length === 2 ? (
+            <>
+              <b>
+                {formatLength(
+                  Math.hypot(marks[0].at[0] - marks[1].at[0], marks[0].at[2] - marks[1].at[2]),
+                )}
+              </b>{' '}
+              in plan · Click to restart
+            </>
+          ) : (
+            <>
+              {marks.length ? 'Choose end' : 'Choose start'}
+              {hover?.name ? ' · ' + hover.name : ' · Alt for free placement'}
+            </>
+          )}
+          <button onClick={resetRule}>Done</button>
+        </div>
+      )}
+      {view === 'Top' && !hidden.includes('desk') && !measuring && width > 370 && (
+        <div className="plan-scale">
+          <span style={{ width: gridStep(camera.scale) * camera.scale }} />
+          {plain(gridStep(camera.scale))} {unitName()} grid
+        </div>
+      )}
       <button
         className="pw-expand"
         aria-label={expandTitle}
@@ -546,7 +730,7 @@ function Pane({
       >
         <Expand size={15} />
       </button>
-      {cable && reach && width > 210 && height > 180 && (
+      {!measuring && cable && reach && width > 210 && height > 180 && (
         <div className="pw-reach">
           <b>{cable.id}</b>
           {Number.isFinite(reach.current) && width > 295 && <span>{formatRun(reach.current)}</span>}
@@ -554,6 +738,20 @@ function Pane({
         </div>
       )}
       <div className="pw-zoom">
+        {selected &&
+          selected !== 'desk' &&
+          !hidden.includes(selected) &&
+          !animating &&
+          !measuring &&
+          width > 265 && (
+            <button
+              title={'Focus on ' + selected}
+              aria-label={'Focus on ' + selected}
+              onClick={() => setState(frameSelection(project, solids, selected, view, width, height))}
+            >
+              <Focus />
+            </button>
+          )}
         <button aria-label="Zoom out" title="Zoom out" onClick={() => motion(() => zoom(0.8))}>
           <Minus size={14} />
         </button>
@@ -577,8 +775,10 @@ function Pane({
   )
 }
 
-export default function Workspace(props: WorkspaceProps) {
-  const solids = useMemo(() => stock(props.project), [props.project])
+export default function Workspace({
+  solids,
+  ...props
+}: WorkspaceProps & { solids: ReturnType<typeof stock> }) {
   const count = props.layout === 'grid' ? 4 : props.layout === 'single' ? 1 : 2
   // Retain the fitted bounds while dragging. Fitting every pointer update would
   // move the camera in the opposite direction when dragging an outer object.

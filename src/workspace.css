@@ -121,7 +121,7 @@
   position: absolute;
   bottom: 12px;
   left: 12px;
-  max-width: calc(100% - 125px);
+  max-width: calc(100% - 150px);
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto 1fr;
@@ -150,4 +150,82 @@
     bottom: 48px;
     max-width: calc(100% - 24px);
   }
+}
+
+.pw-board .plan-tools,
+.measure-tip,
+.plan-scale {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fffefaf5;
+  box-shadow: 0 2px 5px #30251408;
+}
+.pw-board .plan-tools {
+  top: 12px;
+  left: 134px;
+}
+.plan-tools button,
+.measure-tip button {
+  font-size: 12px;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.plan-tools button[aria-pressed='true'],
+.measure-tip button {
+  background: #106c69;
+  color: white;
+}
+.measure-tip button:hover:not(:disabled) {
+  background: #0b5755;
+}
+.pw-board .measuring,
+.pw-board .measuring * {
+  cursor: crosshair !important;
+}
+.measure-tip {
+  bottom: 12px;
+  left: 12px;
+  font-size: 12px;
+  padding: 3px 3px 3px 11px;
+  gap: 12px;
+  max-width: calc(100% - 136px);
+  flex-wrap: wrap;
+}
+.plan-scale {
+  top: 54px;
+  left: 12px;
+  gap: 7px;
+  background: none;
+  box-shadow: none;
+  border: none;
+  font: 11px var(--mono);
+  color: #106c69;
+  pointer-events: none;
+}
+.plan-scale span {
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px;
+}
+@container (max-width:485px) {
+  .measure-tip {
+    bottom: 49px;
+    max-width: calc(100% - 24px);
+  }
+}
+
+.pw-pane:is([data-plan], [data-locked]) .pw-paper .pw-solid[data-id='desk'] {
+  cursor: pointer;
+}
+.pw-board .pw-pane[data-plan] {
+  background-image: radial-gradient(#8a8f7c2b 0.75px, transparent 0.75px);
+  background-size: 15px 15px;
+}
+.pw-board .pw-pane .pw-view {
+  width: 113px;
 }

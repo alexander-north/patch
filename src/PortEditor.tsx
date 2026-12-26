@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { Device, Port } from './model'
 import { connectorGroups, newPort, defaultLabel } from './ports'
-import { Field, Modal, Vector } from './ui'
+import { PortPosition } from './PortPosition'
+import { Field, Modal } from './ui'
 import { PortRatings } from './Ratings'
-import { unitName } from './units'
+
 import './ports.css'
 
 type Editor = { port: Port; update: (change: Partial<Port>) => void }
@@ -158,8 +159,7 @@ export function AddPort({
             onChange={(e) => update({ name: e.target.value })}
           />
         </label>
-        <h3>Local position · {unitName()}</h3>
-        <Vector value={port.at} commit={(at) => update({ at })} />
+        <PortPosition device={device} port={port} commit={(at) => update({ at })} />
         <PortRatings port={port} update={update} />
         <div className="row ep-actions">
           <button type="button" className="outline" onClick={close}>

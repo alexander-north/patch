@@ -13,6 +13,7 @@ export const kinds: Record<Kind, string> = {
   laptop: 'Laptop',
   strip: 'Power strip',
   outlet: 'Wall outlet',
+  box: 'Custom device',
 }
 const sizes: Record<Kind, Vec> = {
   monitor: [620, 360, 50],
@@ -27,6 +28,7 @@ const sizes: Record<Kind, Vec> = {
   laptop: [325, 22, 225],
   strip: [300, 45, 60],
   outlet: [120, 80, 20],
+  box: [180, 70, 130],
 }
 /** Equipment that stays put while the desk travels. */
 export const onFloor = (kind: Kind) => kind === 'tower' || kind === 'outlet'

@@ -13,6 +13,7 @@ export type Kind =
   | 'strip'
   | 'tray'
   | 'outlet'
+  | 'box'
 export type Ratings = {
   sample?: true
   dataGbps?: number
@@ -44,6 +45,10 @@ export type Device = {
   profile?: string
   sources?: string[]
   angle?: number
+  /** Fixed local heading, separate from a moving swivel joint. */
+  yaw?: number
+  /** Base footprint and distance from the desktop to the bottom of a free display. */
+  stand?: { width: number; depth: number; lift: number }
   pivot?: number
 }
 export type Anchor = { id: string; name: string; parent: string; at: Vec }
@@ -60,7 +65,10 @@ export type Cable = {
   ratings?: Ratings
   needs?: Ratings
 }
+export type Finish = 'Maple' | 'Oak' | 'Walnut' | 'White' | 'Slate'
 export type Desk = {
+  finish?: Finish
+  legs?: { size: number; side: number; end: number }
   width: number
   depth: number
   thickness: number

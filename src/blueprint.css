@@ -154,3 +154,10 @@
     gap: 1mm;
   }
 }
+
+.ps-table.positions td {
+  border-bottom: 1px solid var(--ps-line);
+}
+.ps-table.positions td.ps-num {
+  font-size: 11px;
+}

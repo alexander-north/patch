@@ -1,7 +1,9 @@
+import { finishes } from './finishes'
 import { Group, Scene } from 'three'
 import type { Device, Project, Vec } from './model'
-import { pivot } from './mounts'
-import { world } from './geometry'
+import { standParts } from './footprint'
+import { pivot, mounted } from './mounts'
+import { heading, world } from './geometry'
 import { armBase, deskParts } from './placement'
 
 // A stock solid consists of low-poly faces and detail strokes. Both go through the
@@ -15,8 +17,8 @@ export type Face = {
 }
 export type Solid = { object: Group; centre: Vec; faces: Face[]; id: string }
 const light = '#fffefa',
-  shade = '#e3e2dc',
-  dark = '#cfcec7'
+  shade = '#d9ddd6',
+  dark = '#bcc6be'
 
 function block(
   solids: Solid[],
@@ -42,7 +44,7 @@ function block(
     faces.push(f)
     return f
   }
-  const front = face([0, 0, 1], grey ? shade : '#f7f6f0', [L, T, F], [R, T, F], [R, B, F], [L, B, F])
+  const front = face([0, 0, 1], grey ? shade : '#f5f4ee', [L, T, F], [R, T, F], [R, B, F], [L, B, F])
   const back = face([0, 0, -1], grey ? dark : '#f3f2ed', [L, T, K], [R, T, K], [R, B, K], [L, B, K])
   const top = face([0, 1, 0], grey ? '#ecebe5' : light, [L, T, K], [R, T, K], [R, T, F], [L, T, F])
   const sides = [L, R].map((edge, i) =>
@@ -84,10 +86,12 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
     block(solids, mount, device.id, 0, 0, 0, baseWidth, h * 0.042, baseDepth, true)
     block(solids, mount, device.id, 0, h * 0.042, 0, a, h * 0.958, a)
     const y = pivot(p, device)
+    // Reach is measured to the display centre. Stop the metal at its rear face.
+    const reach = Math.max(1, d - (mounted(p, device)?.size[2] ?? 0) / 2)
     box(0, y - h * 0.09, 0, a * 1.4, h * 0.18, a * 1.35, true)
-    box(0, y - h * 0.0575, d * 0.48, a * 0.85, h * 0.115, d * 0.96)
-    box(0, y - h * 0.0825, d * 0.49, a * 1.12, h * 0.165, a * 1.1, true)
-    box(0, y - h * 0.115, d * 0.9, w * 1.45, h * 0.23, d * 0.2, true)
+    box(0, y - h * 0.0575, reach * 0.48, a * 0.85, h * 0.115, reach * 0.96)
+    box(0, y - h * 0.0825, reach * 0.49, a * 1.12, h * 0.165, a * 1.1, true)
+    box(0, y - h * 0.115, reach * 0.9, w * 1.45, h * 0.23, reach * 0.2, true)
     return
   }
   if (device.kind === 'tray') {
@@ -104,11 +108,7 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
     return
   }
   if (device.kind === 'monitor' && device.parent === 'desk' && device.at[1] > 0) {
-    const bottom = -device.at[1]
-    const thick = Math.min(12, device.at[1] / 2)
-    box(0, bottom, 0, Math.min(215, w * 0.65), thick, 165, true)
-    box(0, bottom + thick, -d / 2 - 16, 38, h / 2 - bottom - thick, 32)
-    box(0, h / 2 - 28, -d / 2 - 12, 78, 56, 28, true)
+    for (const part of standParts(device)) box(...part)
   }
   const F = d / 2
   const { front, back, top, sides } = box(0, 0, 0, w, h, d)
@@ -138,8 +138,24 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
     )
   }
   switch (device.kind) {
-    case 'monitor':
-      panel(-w * 0.482, h * 0.056, w * 0.964, h * 0.916, '#fffefa')
+    case 'monitor': {
+      const bezel = Math.min(w, h) * 0.026
+      panel(-w / 2 + bezel, bezel * 2, w - 2 * bezel, h - 3 * bezel, '#e1eeeb')
+      // Reflections stay within the bezel for portrait and ultrawide panels.
+      const glint = Math.min(w, h)
+      for (const u of [0.15, 0.22]) {
+        stroke(
+          front,
+          [
+            [-w / 2 + u * glint, h - 0.09 * glint, F],
+            [-w / 2 + (u + 0.032) * glint, h - 0.09 * glint, F],
+            [-w / 2 + 0.08 * glint, h - (u + 0.042) * glint, F],
+            [-w / 2 + 0.08 * glint, h - (u + 0.01) * glint, F],
+          ],
+          '#ffffff94',
+          0,
+        )
+      }
       stroke(
         front,
         [
@@ -149,16 +165,6 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
         undefined,
         1.5,
       )
-      for (const a of [-0.34, -0.28])
-        stroke(
-          front,
-          [
-            [a * w, h * 0.89, F],
-            [(a - 0.09) * w, h * 0.89 - w * 0.09, F],
-          ],
-          undefined,
-          0.38,
-        )
       panel(-w * 0.24, h * 0.21, w * 0.48, h * 0.56, shade, true)
       panel(-w * 0.2, h * 0.23, w * 0.4, h * 0.065, dark, true)
       for (let i = -8; i <= 8; i++)
@@ -167,6 +173,7 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
           [i * w * 0.021, h * 0.74, -F],
         ])
       break
+    }
     case 'tower':
       panel(-0.44 * w, 0.14 * h, 0.88 * w, 0.82 * h)
       stroke(top, [
@@ -206,14 +213,21 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
           ])
       }
       break
-    case 'keyboard':
-      for (let j = 0; j < 5; j++)
-        for (let i = 0; i < 14; i++) {
-          if (j === 4 && i >= 4 && i <= 8) continue
-          const x = ((i - 6.5) * w) / 15,
-            z = ((j - 2) * d) / 5.5,
-            a = x - w * 0.028,
-            b = x + w * (j === 4 && i === 3 ? 0.359 : 0.028)
+    case 'keyboard': {
+      const rows = [
+        [1, ...Array(12).fill(1), 2],
+        [1.5, ...Array(12).fill(1), 1.5],
+        [1.75, ...Array(11).fill(1), 2.25],
+        [2.25, ...Array(10).fill(1), 2.75],
+        [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1],
+      ]
+      for (const [j, row] of rows.entries()) {
+        let unit = 0
+        for (const length of row) {
+          const z = ((j - 2) * d) / 5.5,
+            a = ((unit - 7.42) * w) / 15.7,
+            b = ((unit + length - 7.58) * w) / 15.7
+          unit += length
           stroke(
             top,
             [
@@ -223,11 +237,13 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
               [a, h, z + d * 0.068],
               [a, h, z - d * 0.068],
             ],
-            undefined,
+            j === 0 && unit === 1 ? '#edab87' : length > 1 && length < 5 ? '#e1e5de' : '#fffefa',
             0.48,
           )
         }
+      }
       break
+    }
     case 'mouse':
       top.points = [
         [-0.3 * w, h, -0.46 * d],
@@ -356,23 +372,63 @@ export function stock(p: Project) {
   const add = (
     ...args: Parameters<typeof block> extends [unknown, unknown, unknown, ...infer Rest] ? Rest : never
   ) => block(solids, desk, 'desk', ...args)
-  for (const part of deskParts(p.desk)) add(...part)
-  const control = add(w * 0.31, h - t - 29, d * 0.45, 145, 29, d * 0.1, true)
+  const pieces = deskParts(p.desk)
+  const frame = pieces.map((part) => add(...part))
+  const surface = frame[0]
+  const [lightTop, , edge, side] = finishes[p.desk.finish ?? 'Maple']
+  // Laminated edge band and a narrow return at the rear seam.
+  surface.front.fill = surface.back.fill = edge
+  surface.sides.forEach((f) => (f.fill = side))
+  surface.top.fill = lightTop
   stroke(
-    control.front,
+    surface.front,
     [
-      [w * 0.31 - 56, h - t - 14, d * 0.5],
-      [w * 0.31 - 18, h - t - 14, d * 0.5],
+      [-w / 2, h - t * 0.24, d / 2],
+      [w / 2, h - t * 0.24, d / 2],
     ],
     undefined,
-    2,
+    0.42,
   )
+  for (const [i, face] of surface.sides.entries()) {
+    const x = ((i ? 1 : -1) * w) / 2
+    stroke(
+      face,
+      [
+        [x, h - t * 0.24, -d / 2],
+        [x, h - t * 0.24, d / 2],
+      ],
+      undefined,
+      0.42,
+    )
+  }
+  if (p.desk.min !== p.desk.max) {
+    const [x, y, , width, height] = pieces[pieces.length - 1]
+    const control = frame[frame.length - 1]
+    stroke(
+      control.front,
+      [
+        [x - width * 0.38, y + height * 0.5, d * 0.5],
+        [x - width * 0.12, y + height * 0.5, d * 0.5],
+      ],
+      undefined,
+      2,
+    )
+    for (const k of [0.12, 0.24, 0.36])
+      stroke(
+        control.front,
+        [
+          [x + width * k, y + height * 0.5, d * 0.5],
+          [x + width * (k + 0.04), y + height * 0.5, d * 0.5],
+        ],
+        undefined,
+        1.4,
+      )
+  }
   for (const device of p.devices) {
     const group = new Group()
     scene.add(group)
     group.position.set(...world(p, device.id, [0, 0, 0]))
-    const up = world(p, device.id, [0, 0, 1])
-    group.rotation.y = Math.atan2(up[0] - group.position.x, up[2] - group.position.z)
+    group.rotation.y = (heading(p, device.id) * Math.PI) / 180
     equipment(solids, group, device, p)
   }
   scene.updateMatrixWorld()

@@ -100,3 +100,37 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.socket-map {
+  position: relative;
+  cursor: crosshair;
+  width: 100%;
+  max-width: 310px;
+  margin: 14px auto;
+  border-radius: 5px;
+  border: 1px solid #8b978e;
+  background:
+    linear-gradient(90deg, transparent 49.8%, #6e867345 50%, transparent 50.2%),
+    linear-gradient(transparent 49%, #6e867345 50%, transparent 51%), #eff1ea;
+}
+.socket-map span,
+.socket-map b {
+  position: absolute;
+  transform: translate(-50%, 50%);
+  width: 12px;
+  height: 9px;
+  border: 1px solid #5a6259;
+  border-radius: 2px;
+  background: #cfd5cc;
+}
+.socket-map b {
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid white;
+  height: 12px;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.port-location p {
+  font-size: 11px;
+  margin: 6px 0 12px;
+}

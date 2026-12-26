@@ -13,6 +13,7 @@ import {
 } from '@xyflow/react'
 import type { Node, NodeProps, Edge, EdgeProps, ReactFlowInstance } from '@xyflow/react'
 import {
+  Box,
   Cable as CableIcon,
   Keyboard,
   Laptop,
@@ -73,6 +74,7 @@ const icons = {
   speaker: Speaker,
   strip: PlugZap,
   outlet: Plug,
+  box: Box,
   tray: CableIcon,
   arm: Monitor,
 }

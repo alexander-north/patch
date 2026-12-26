@@ -1,3 +1,5 @@
+import { freeSpace } from './space'
+import { footprint } from './footprint'
 import { attachment } from './anchors'
 import { nextId, onFloor, stock } from './example'
 import { canMount, onStand } from './mounts'
@@ -70,7 +72,8 @@ export function validMeasurements(row: ModelRow) {
 
 function place(p: Project, device: Device, all: Device[]): Vec {
   const { width, depth, thickness } = p.desk
-  const [w, h, d] = device.size
+  const [w, d] = footprint(device),
+    h = device.size[1]
   const siblings = all.filter((v) => v.parent === device.parent)
   // Behind the desk and clear of its frame, at a usual socket height.
   if (device.kind === 'outlet')
@@ -81,23 +84,22 @@ function place(p: Project, device: Device, all: Device[]): Vec {
     ]
   if (device.parent === 'floor') return [width / 2 + w / 2 + 80 + siblings.length * (w + 30), 0, 0]
   if (device.kind === 'tray') return [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
-  const right = Math.max(0, (width - w) / 2 - 15)
-  const far = Math.max(0, (depth - d) / 2 - 15)
-  const front = ['keyboard', 'mouse'].includes(device.kind)
-  const z = front ? far : device.kind === 'arm' ? -Math.max(0, depth / 2 - 100) : -far
-  // Test a small set of positions on the top. Leave exact placement to the editor.
-  const choices: Vec[] = []
-  for (const candidateZ of [z, 0, -z])
-    for (const x of [0, -right, right, -right / 2, right / 2]) choices.push([x, 0, candidateZ])
-  const clear = choices.find(([x, , z]) =>
-    siblings.every(
-      (s) =>
-        s.kind === 'tray' ||
-        Math.abs(x - s.at[0]) >= (s.size[0] + w) / 2 + 5 ||
-        Math.abs(z - s.at[2]) >= (s.size[2] + d) / 2 + 5,
-    ),
+  const far = Math.max(0, (depth - d) / 2)
+  const keyboard = [...siblings].reverse().find((s) => s.kind === 'keyboard')
+  const pointing = device.kind === 'mouse' && keyboard
+  const x = pointing ? pointing.at[0] + (footprint(pointing)[0] + w) / 2 + 65 : 0
+  const z = pointing
+    ? pointing.at[2]
+    : ['keyboard', 'mouse'].includes(device.kind)
+      ? Math.max(0, far - 100)
+      : device.kind === 'arm' || device.kind === 'monitor'
+        ? -Math.min(far, Math.max(0, depth / 2 - 120))
+        : -Math.max(0, far - 30)
+  const near: Vec = [x, 0, z]
+  return (
+    freeSpace(p.desk, device, siblings, near, 16) ??
+    freeSpace(p.desk, device, siblings, near) ?? [0, 0, z]
   )
-  return clear ?? choices[siblings.length % choices.length]
 }
 
 const prefixes: Record<Kind, string> = {
@@ -113,6 +115,7 @@ const prefixes: Record<Kind, string> = {
   strip: 'B',
   tray: 'T',
   outlet: 'W',
+  box: 'X',
 }
 export function copyEquipment(p: Project, devices: Device[]) {
   if (devices.length + p.devices.length > 256) throw new Error('This project can hold 256 devices.')

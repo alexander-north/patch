@@ -40,8 +40,9 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import './app.css'
 import type { End, Layout, Project, View } from './model'
 import { recoverDraft, rememberGuest, prepareLogin } from './drafts'
-import { example, empty } from './example'
+import { example } from './example'
 import { copyDesk, findDesk, publicDesks, type DeskExample } from './publicDesks'
+import { Setup } from './Setup'
 import { Home, Account } from './Home'
 import { Divider, Visibility } from './Panels'
 import { constrained, copyTree, pasteDevice, removeItem } from './editing'
@@ -50,21 +51,23 @@ import { measure } from './geometry'
 import { Glyph, Field, Modal, ReachSummary } from './ui'
 import { formatLength, setUnits, unitName, useUnits } from './units'
 import { desktopCrossings } from './clearance'
-import { nudge } from './placement'
+import { nudge, turnDevice } from './placement'
 import { downloadDesk, openDesk } from './deskFile'
 import { OpenFile } from './OpenFile'
 import { begin, draftHash, projectHash, readPlace, retreat, settle, showing, visit } from './navigation'
 import { Add, Connect, Guide } from './dialogs'
 import { Inspector } from './Inspector'
 import Workspace from './Workspace'
+import { stock } from './stock'
+import { conflicts } from './fit'
 import './motion.css'
 
 import { type FileRow, type Saved, ExpiredSession, MissingProject, request } from './projectApi'
 function defaultLayout(): NonNullable<Project['workspace']> {
   return {
     layout: 'columns',
-    focus: innerWidth > 1000 && innerWidth / innerHeight > 1.15 ? null : 0,
-    views: ['Perspective', 'Side', 'Front', 'Back'],
+    focus: 0,
+    views: ['Perspective', 'Top', 'Front', 'Side'],
     xray: false,
     selected: 'C01',
   }
@@ -108,8 +111,8 @@ function App() {
   )
   const [guest, setGuest] = useState(import.meta.env.DEV)
   const [action, choose] = useState<{
-    file?: FileRow
-    kind: 'New project' | 'Duplicate' | 'Rename'
+    file: FileRow
+    kind: 'Duplicate' | 'Rename'
     name: string
   }>()
   const [doomed, condemn] = useState<FileRow>()
@@ -129,6 +132,21 @@ function App() {
     [dialog, open] = useState('')
   const [left, showLeft] = useState(innerWidth > 1110),
     [right, showRight] = useState(innerWidth > 780)
+  // When crossing into an overlay layout, leave the canvas accessible.
+  useEffect(() => {
+    const library = matchMedia('(max-width: 980px)')
+    const inspector = matchMedia('(max-width: 780px)')
+    const collapse = () => {
+      if (library.matches) showLeft(false)
+      if (inspector.matches) showRight(false)
+    }
+    library.addEventListener('change', collapse)
+    inspector.addEventListener('change', collapse)
+    return () => {
+      library.removeEventListener('change', collapse)
+      inspector.removeEventListener('change', collapse)
+    }
+  }, [])
   const [mode, page] = useState('Workspace')
   const [printing, printMode] = useState(false)
   useEffect(() => {
@@ -160,7 +178,7 @@ function App() {
     look(view.views)
     expand(view.focus)
     see(view.xray)
-    select(selection(doc, view.selected))
+    select(!doc.devices.length ? 'desk' : selection(doc, view.selected))
   }
   const [start, connectFrom] = useState<End>(),
     [end, connectTo] = useState<End>()
@@ -507,11 +525,11 @@ function App() {
   function openFile(file: FileRow) {
     openProject(file.id)
   }
-  function nameProject(kind: 'New project' | 'Duplicate' | 'Rename', file?: FileRow) {
+  function nameProject(kind: 'Duplicate' | 'Rename', file: FileRow) {
     choose({
       kind,
       file,
-      name: file ? file.name.slice(0, 245) + (kind === 'Duplicate' ? ' (copy)' : '') : '',
+      name: file.name.slice(0, 245) + (kind === 'Duplicate' ? ' (copy)' : ''),
     })
     open('name')
   }
@@ -519,10 +537,6 @@ function App() {
     if (!action) return
     const { file, kind } = action
     const name = action.name.trim() || 'Untitled desk'
-    if (!file) {
-      load({ ...empty(), name })
-      return
-    }
     run(async () => {
       const item = await request('/api/projects/' + file.id + '?revision=' + file.revision)
       const duplicate = kind === 'Duplicate'
@@ -608,7 +622,8 @@ function App() {
   }
   function download() {
     downloadDesk(snapshot())
-    tell('Downloaded ' + p.name)
+    if (dialog === 'signin' || dialog === 'files') close()
+    tell('Download requested · ' + p.name)
   }
   const account = {
     userId,
@@ -717,6 +732,23 @@ function App() {
         removeSelection()
         return
       }
+      if (
+        key === 'r' &&
+        !e.repeat &&
+        !writing &&
+        !command &&
+        !e.altKey &&
+        mode === 'Workspace' &&
+        currentDevice
+      ) {
+        const next = turnDevice(p, currentDevice, (currentDevice.yaw ?? 0) + (e.shiftKey ? 90 : -90))
+        if (next !== p) {
+          e.preventDefault()
+          stop()
+          edit(next)
+        }
+        return
+      }
       const step = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key]
       if (
         step &&
@@ -786,6 +818,7 @@ function App() {
     }
   })
   const desk = p.desk
+  const deskName = desk.min === desk.max ? 'Fixed desk' : 'Standing desk'
   const cables = useMemo(
     () =>
       p.cables.map((c) => {
@@ -794,6 +827,9 @@ function App() {
       }),
     [p],
   )
+  const solids = useMemo(() => stock(p), [p])
+  const clashes = useMemo(() => conflicts(p, solids), [p, solids])
+  const affected = new Set(clashes.flatMap((c) => [c.a, c.b]))
   const issue =
     cables.find((c) => c.m.currentStatus === 'short') ??
     cables.find((c) => c.m.status === 'short') ??
@@ -826,7 +862,7 @@ function App() {
           refresh={refresh}
           refreshing={refreshing}
           blocked={!!dialog}
-          create={() => nameProject('New project')}
+          create={() => open('setup')}
           openLocal={openLocal}
           sample={openSample}
           openProject={openFile}
@@ -894,6 +930,17 @@ function App() {
               <Redo2 />
             </button>
             <span className="sep" />
+            {!user && (
+              <button
+                className="outline quick-file"
+                title="Download desk file"
+                aria-label="Download desk file"
+                onClick={download}
+              >
+                <Download />
+                <span>Download</span>
+              </button>
+            )}
             <button className="outline" disabled={busy} onClick={() => save()}>
               <Save />
               {saved?.historical ? 'Save a copy' : 'Save'}
@@ -908,7 +955,7 @@ function App() {
               onClick={() =>
                 motion(() => {
                   showLeft(!left)
-                  if (innerWidth < 980) showRight(false)
+                  if (innerWidth <= 780) showRight(false)
                 })
               }
             >
@@ -926,7 +973,13 @@ function App() {
                   key={m}
                   title={m}
                   className={mode === m ? 'current' : ''}
-                  onClick={() => motion(() => page(m))}
+                  onClick={() =>
+                    motion(() => {
+                      page(m)
+                      if (innerWidth <= 980) showLeft(false)
+                      if (innerWidth <= 780) showRight(false)
+                    })
+                  }
                 >
                   <Icon />
                   {m}
@@ -938,7 +991,17 @@ function App() {
               <>
                 <div className="travel" aria-label="Desk travel">
                   <span className="mono">{formatLength(desk.height)}</span>
-                  {target !== null ? (
+                  {desk.min === desk.max ? (
+                    <button
+                      title="Adjust fixed height"
+                      onClick={() => {
+                        pick('desk')
+                        showRight(true)
+                      }}
+                    >
+                      Fixed
+                    </button>
+                  ) : target !== null ? (
                     <button className="primary" onClick={stop}>
                       <Pause />
                       Stop
@@ -1007,7 +1070,7 @@ function App() {
               onClick={() =>
                 motion(() => {
                   showRight(!right)
-                  if (innerWidth < 980) showLeft(false)
+                  if (innerWidth <= 980) showLeft(false)
                 })
               }
             >
@@ -1052,7 +1115,7 @@ function App() {
                     </div>
                     <div className="panelbody devices">
                       <Visibility
-                        name="Standing desk"
+                        name={deskName}
                         muted={hidden.includes('desk')}
                         toggle={() => motion(() => visibility('desk'))}
                       >
@@ -1061,7 +1124,7 @@ function App() {
                           className={'entry ' + (selected === 'desk' ? 'chosen' : '')}
                         >
                           <Glyph kind="desk" />
-                          <span>Standing desk</span>
+                          <span>{deskName}</span>
                         </button>
                       </Visibility>
                       {[...p.devices].sort(hiddenLast).map((d) => (
@@ -1078,6 +1141,9 @@ function App() {
                           >
                             <Glyph kind={d.kind} />
                             <span>{d.name}</span>
+                            {affected.has(d.id) && (
+                              <TriangleAlert className="fit-mark" aria-label="Check clearance" />
+                            )}
                             <i>{d.id}</i>
                           </button>
                         </Visibility>
@@ -1140,6 +1206,8 @@ function App() {
                     <>
                       <div className="canvas">
                         <Workspace
+                          key={opened.current}
+                          solids={solids}
                           project={p}
                           hidden={hidden}
                           animating={target !== null}
@@ -1157,12 +1225,29 @@ function App() {
                   )}
                 </main>
 
-                {right && <Inspector {...props} connect={connect} remove={removeSelection} />}
+                {right && (
+                  <Inspector clashes={clashes} {...props} connect={connect} remove={removeSelection} />
+                )}
               </>
             )}
           </div>
 
           <footer className="status">
+            {clashes.length > 0 && (
+              <button
+                className="fit-alert"
+                title="Check equipment through desk travel at these angles"
+                onClick={() => {
+                  pick(clashes[0].a)
+                  showRight(true)
+                  page('Workspace')
+                }}
+              >
+                <TriangleAlert />
+                {clashes.length} {clashes.length === 1 ? 'overlap' : 'overlaps'}
+                {!clashes[0].now && ' during travel'}
+              </button>
+            )}
             {issue ? (
               <button
                 onClick={() => {
@@ -1204,6 +1289,9 @@ function App() {
           </footer>
         </>
       )}
+      {dialog === 'setup' && (
+        <Setup close={close} create={(project) => load(project, undefined, undefined, true)} />
+      )}
       {dialog === 'name' && action && (
         <Modal title={action.kind} close={close}>
           <form
@@ -1226,8 +1314,8 @@ function App() {
               <button type="button" onClick={close}>
                 Cancel
               </button>
-              <button className="primary" disabled={busy || (!!action.file && !action.name.trim())}>
-                {action.file ? action.kind : 'Create desk'}
+              <button className="primary" disabled={busy || !action.name.trim()}>
+                {action.kind}
               </button>
             </div>
           </form>
@@ -1283,7 +1371,7 @@ function App() {
         <Modal title="Projects" close={close}>
           <Field label="Project name" value={p.name} commit={(name) => edit({ ...p, name })} />
           <div className="row">
-            <button className="outline" disabled={busy} onClick={() => load(empty())}>
+            <button className="outline" disabled={busy} onClick={() => open('setup')}>
               <Plus />
               New desk
             </button>

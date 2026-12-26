@@ -1,5 +1,5 @@
 import { motion } from './motion'
-import { memo, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Clock3,
@@ -14,9 +14,9 @@ import {
   UserRound,
 } from 'lucide-react'
 import { publicDesks, type DeskExample } from './publicDesks'
-import { path, projection, surfaces } from './drawing'
-import { cableLine } from './geometry'
-import { stock } from './stock'
+import { DeskPreview as Drawing } from './DeskPreview'
+import { measure } from './geometry'
+import { formatLength, formatRun, plain, unitName, setUnits, useUnits } from './units'
 import type { Project } from './model'
 import type { FileRow, Saved } from './projectApi'
 import { OpenFile } from './OpenFile'
@@ -86,57 +86,6 @@ export function Account({ userId, ready, busy, login, logout, accountName }: Acc
 }
 
 const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-
-// Use the same solids, cable positions and linework as the editor. Restrict the
-// fit to the saved pose, so a low desk never leaves half its thumbnail blank.
-const Drawing = memo(function Drawing({ project }: { project: Project }) {
-  const camera = projection(
-    { ...project, desk: { ...project.desk, min: project.desk.height, max: project.desk.height } },
-    'Perspective',
-    520,
-    320,
-  )
-  const layers = surfaces(stock(project), camera)
-  const wires = project.cables.map((cable) => path(cableLine(project, cable).map(camera.point)))
-  return (
-    <svg
-      viewBox="0 0 520 320"
-      fill="none"
-      stroke="#46493f"
-      strokeWidth="1.65"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      {layers.map(({ key, polygons }) => (
-        <g key={key}>
-          {polygons.map((face, i) => (
-            <g key={i}>
-              <path d={face.shape} fill={face.fill} />
-              {face.details.map((line, j) => (
-                <path
-                  key={j}
-                  d={line.shape}
-                  fill={line.fill || 'none'}
-                  strokeWidth={line.weight * 1.3}
-                />
-              ))}
-            </g>
-          ))}
-        </g>
-      ))}
-      {wires.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          stroke={i === 0 ? '#c44b23' : '#585950'}
-
-          strokeWidth={i ? 2 : 3.4}
-        />
-      ))}
-    </svg>
-  )
-})
 
 // An account change unmounts the gallery, cancelling in-flight requests and
 // dropping all cached thumbnails. Each mounted card retains one exact revision.
@@ -270,10 +219,73 @@ function CardActions({ file, home }: { file: FileRow; home: HomeProps }) {
   )
 }
 
+function Demo({ home }: { home: HomeProps }) {
+  const sample = publicDesks[0]
+  const base = sample.project
+  const [height, setHeight] = useState(base.desk.height)
+  const project = { ...base, desk: { ...base.desk, height } }
+  const m = measure(project, project.cables[0])
+  const margin = m.currentMargin!
+  const short = m.currentStatus === 'short'
+  const gap = short ? m.current - project.cables[0].length! : Math.abs(margin)
+  return (
+    <section className="demo" aria-label="Studio desk preview">
+      <a
+        className="demo-art"
+        href="#studio"
+        aria-label="Open Studio desk"
+        onClick={(e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+          e.preventDefault()
+          home.sample({ ...sample, project })
+        }}
+      >
+        <Drawing project={project} travel />
+      </a>
+      <div className="demo-tools">
+        <div className="demo-kicker">
+          <span />
+          Interactive example
+        </div>
+        <h2>Studio desk</h2>
+        <p>
+          Raise the desk to see when the {formatRun(project.cables[0].length!, 1)} DisplayPort cable runs
+          short.
+        </p>
+        <label>
+          <span>Desk height</span>
+          <b>{formatLength(height)}</b>
+          <input
+            type="range"
+            min={base.desk.min}
+            max={base.desk.max}
+            step="1"
+            value={height}
+            aria-label="Preview desk height"
+            aria-valuetext={formatLength(height)}
+            onChange={(e) => setHeight(+e.target.value)}
+          />
+        </label>
+        <div className={'demo-result ' + m.currentStatus}>
+          <span>C01 · {formatRun(m.current)}</span>
+          <b>
+            {formatLength(gap)}{' '}
+            {short ? 'short' : margin < 0 ? 'below slack target' : 'spare with slack'}
+          </b>
+        </div>
+        <button className="dark" onClick={() => home.sample({ ...sample, project })}>
+          Open Studio desk <ArrowUpRight />
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function Gallery({ home }: { home: HomeProps }) {
   const [enqueue] = useState(previewQueue)
   const [limit, setLimit] = useState(12)
   const files = home.ready && home.userId ? home.files : []
+  const demo = home.ready && !files.length && !home.draftName
   return (
     <>
       {files.length > 0 && (
@@ -299,13 +311,14 @@ function Gallery({ home }: { home: HomeProps }) {
           Load more projects
         </button>
       )}
-      <section className="public-desks" aria-labelledby="examples">
+      {demo && <Demo home={home} />}
+      <section className={'public-desks' + (demo ? ' more-desks' : '')} aria-labelledby="examples">
         <div className="example-heading">
-          <h2 id="examples">Public examples</h2>
+          <h2 id="examples">{demo ? 'More examples' : 'Public examples'}</h2>
           <small>Open a copy to edit. Your changes stay private.</small>
         </div>
         <div className="desk-gallery">
-          {publicDesks.map((desk) => (
+          {publicDesks.slice(demo ? 1 : 0).map((desk) => (
             <article key={desk.slug}>
               <a
                 className="desk-card"
@@ -322,6 +335,9 @@ function Gallery({ home }: { home: HomeProps }) {
                 <span className="desk-caption">
                   <b>{desk.project.name}</b>
                   <small>{desk.detail}</small>
+                  <span className="desk-size">
+                    {plain(desk.project.desk.width)} × {plain(desk.project.desk.depth)} {unitName()}
+                  </span>
                 </span>
                 <ArrowUpRight />
               </a>
@@ -334,6 +350,7 @@ function Gallery({ home }: { home: HomeProps }) {
 }
 
 export function Home(props: HomeProps) {
+  const units = useUnits()
   const { userId, ready, busy, create, refresh, blocked, draftName, resume } = props
   return (
     <div className="project-home" inert={blocked} aria-busy={busy}>
@@ -343,18 +360,25 @@ export function Home(props: HomeProps) {
           Patch
         </div>
         <div className="grow" />
+        <button
+          className="home-units"
+          title="Switch measurement units"
+          onClick={() => setUnits(units === 'mm' ? 'in' : 'mm')}
+        >
+          {unitName()} / {unitName('run')}
+        </button>
         <Account {...props} />
       </header>
       <main inert={busy}>
         <div className="gallery-heading">
           <div className="grow">
-            <h1>Projects</h1>
+            <h1>{userId || draftName ? 'Projects' : 'Plan your desk'}</h1>
             <small role="status">
               {!ready
                 ? 'Loading…'
                 : userId
                   ? 'Your saved projects are private.'
-                  : 'Sign in to save desks here, or keep them as files.'}
+                  : 'Start with your measurements or edit an example. Save as a file or sign in.'}
             </small>
           </div>
           {ready && userId && (

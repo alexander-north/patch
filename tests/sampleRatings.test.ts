@@ -10,7 +10,7 @@ import { projectSchema } from '../worker/project'
 test('each stock part has its own relevant samples and mechanical parts stay passive', () => {
   for (const kind of Object.keys(kinds) as Kind[]) {
     const part = stock(kind, 'D')
-    if (kind === 'tray' || kind === 'arm') assert.equal(part.ports.length, 0)
+    if (kind === 'tray' || kind === 'arm' || kind === 'box') assert.equal(part.ports.length, 0)
     else {
       assert.ok(part.ports.length)
       for (const port of part.ports) assert.ok(port.ratings?.sample && port.ratings.powerW != null)

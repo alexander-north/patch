@@ -39,32 +39,40 @@ const port = z.strictObject({
   role: z.enum(['in', 'out', 'both', 'unknown']),
   at,
 })
-const device = z.strictObject({
-  pivot: z.number().min(0).max(100000).optional(),
-  angle: z.number().min(-60).max(60).optional(),
-  ...attachment,
-  kind: z.enum([
-    'arm',
-    'monitor',
-    'tower',
-    'keyboard',
-    'mouse',
-    'hub',
-    'dock',
-    'laptop',
-    'speaker',
-    'strip',
-    'tray',
-    'outlet',
-  ]),
-  size: z.tuple([dimension, dimension, dimension]),
-  ports: z.array(port).max(128),
-  profile: z.string().max(1024).optional(),
-  sources: z
-    .array(z.url({ protocol: /^https?$/ }).max(2048))
-    .max(20)
-    .optional(),
-})
+const device = z
+  .strictObject({
+    stand: z.strictObject({ width: dimension, depth: dimension, lift: dimension }).optional(),
+    yaw: z.number().min(-180).max(180).optional(),
+    pivot: z.number().min(0).max(100000).optional(),
+    angle: z.number().min(-60).max(60).optional(),
+    ...attachment,
+    kind: z.enum([
+      'arm',
+      'monitor',
+      'tower',
+      'keyboard',
+      'mouse',
+      'hub',
+      'dock',
+      'laptop',
+      'speaker',
+      'strip',
+      'tray',
+      'outlet',
+      'box',
+    ]),
+    size: z.tuple([dimension, dimension, dimension]),
+    ports: z.array(port).max(128),
+    profile: z.string().max(1024).optional(),
+    sources: z
+      .array(z.url({ protocol: /^https?$/ }).max(2048))
+      .max(20)
+      .optional(),
+  })
+  .refine(
+    (d) => !d.stand || (d.kind === 'monitor' && (d.parent !== 'desk' || d.at[1] === d.stand.lift)),
+    'Invalid monitor stand',
+  )
 const cable = z.strictObject({
   bend: z.enum(['elbow', 'ellipse']).optional(),
   ratings: ratings.optional(),
@@ -79,6 +87,8 @@ const cable = z.strictObject({
 })
 const desk = z
   .strictObject({
+    finish: z.enum(['Maple', 'Oak', 'Walnut', 'White', 'Slate']).optional(),
+    legs: z.strictObject({ size: dimension, side: length, end: length }).optional(),
     width: dimension,
     depth: dimension,
     thickness: dimension,
@@ -87,6 +97,14 @@ const desk = z
     height: dimension,
     angle: z.number().min(-360).max(360),
   })
+  .refine(
+    (d) =>
+      !d.legs ||
+      (d.min === d.max &&
+        d.legs.side + d.legs.size <= d.width / 2 &&
+        d.legs.end + d.legs.size <= d.depth / 2),
+    'Invalid leg placement',
+  )
   .refine((d) => d.min <= d.height && d.height <= d.max && d.thickness < d.min, 'Invalid desk limits')
 
 // Keep electrical conflicts editable. Dangling references and attachment cycles

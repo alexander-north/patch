@@ -19,7 +19,7 @@ export type Measurement = {
 
 type Rotation = { degrees: number; cos: number; sin: number }
 type Joint = { id: string; start: Rotation; turn: Rotation; links: Link[] }
-type Step = { device: Device; joint?: Joint }
+type Step = { device: Device; joint?: Joint; fixed?: Rotation }
 type Frame = { chain: Step[]; lifts: boolean; at: Vec }
 type Link = { from: Frame; to: Frame; bend?: Cable['bend']; horizontal?: boolean }
 
@@ -46,7 +46,11 @@ function frame(
       joint = { id: device.id, start, turn: start, links: [] }
       joints.set(device.id, joint)
     }
-    chain.push({ device, joint })
+    chain.push({
+      device,
+      joint,
+      fixed: !joint && device.yaw && device.kind !== 'monitor' ? rotation(device.yaw) : undefined,
+    })
     parent = device.parent
   }
   return { chain, lifts: parent === 'desk', at }
@@ -54,9 +58,10 @@ function frame(
 
 function transform(f: Frame, height: number): Vec {
   let [x, y, z] = f.at
-  for (const { device, joint } of f.chain) {
-    if (joint) {
-      const { cos, sin } = joint.turn
+  for (const { device, joint, fixed } of f.chain) {
+    const turn = joint?.turn ?? fixed
+    if (turn) {
+      const { cos, sin } = turn
       const previousX = x
       x = cos * x + sin * z
       z = cos * z - sin * previousX
@@ -66,6 +71,19 @@ function transform(f: Frame, height: number): Vec {
     z += device.at[2]
   }
   return [x, y + (f.lifts ? height : 0), z]
+}
+
+export function normalizeAngle(degrees: number) {
+  const turn = degrees % 360
+  return turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn || 0
+}
+
+/** Heading of the local forward axis in plan, including each parent. */
+export function heading(p: Project, id: string) {
+  const f = frame(p, id, [0, 0, 0])
+  const angle =
+    f?.chain.reduce((sum, step) => sum + (step.joint?.turn.degrees ?? step.fixed?.degrees ?? 0), 0) ?? 0
+  return normalizeAngle(angle)
 }
 
 export function world(p: Project, parent: string, at: Vec): Vec {
@@ -80,10 +98,19 @@ export function travel(p: Project, parent: string, at: Vec) {
   if (!f) return
   let [x, y, z] = at
   const offsets: [number, number][] = []
-  for (const { device, joint } of f.chain) {
+  for (const { device, joint, fixed } of f.chain) {
     if (joint) {
       offsets.push([x, z])
       x = z = 0
+    } else if (fixed) {
+      const { cos, sin } = fixed
+      ;[x, z] = [cos * x + sin * z, cos * z - sin * x]
+      // Fixed ancestors rotate the entire path, including inner joint offsets.
+      for (const offset of offsets) {
+        const [u, v] = offset
+        offset[0] = cos * u + sin * v
+        offset[1] = cos * v - sin * u
+      }
     }
     x += device.at[0]
     y += device.at[1]

@@ -2,7 +2,7 @@
 
 Patch is open source under the [MIT license](LICENSE). Outside contributions are currently paused.
 
-[Open Patch](https://patch.northstarsoftware.com/) to plan the wiring on a standing desk. Choose the **Studio desk** card or [open the example directly](https://patch.northstarsoftware.com/#studio). You can edit the sample without signing in. Use **?** for the controls and build identifier.
+[Open Patch](https://patch.northstarsoftware.com/) to model a fixed or standing desk, place equipment and check wiring. Try the height slider on the **Studio desk** preview or [open the example directly](https://patch.northstarsoftware.com/#studio). You can edit the sample without signing in. Use **?** for the controls and build identifier.
 
 ## A two-minute check
 
@@ -11,6 +11,14 @@ Patch is open source under the [MIT license](LICENSE). Outside contributions are
 3. Use **Show worst pose**. The longest sampled route is 2,688 mm. Change **Installed** to **3** metres and press Enter. Expect 162 mm spare including the allowance.
 4. Try **X-ray** and drag clip 2 on the tray. Double-click a cable to place another clip. Undo with Ctrl+Z. In **Schematic**, move a symbol and verify the physical length stays the same.
 5. In **Blueprint**, choose the physical views, wiring, schedule, shopping list, routing and labels you need. Compare C01 with the inspector. Print at 100% on Letter or A4 with browser headers and footers disabled. Measure the 50 mm reference line before cutting the 78 × 18 mm labels.
+
+## Model your desk
+
+1. Choose **New project**. Start with a preset or enter your width, depth and top thickness in millimetres or inches. Choose a finish and set the height or travel limits. For a fixed desk, select the desk in the editor to adjust square leg width and insets or switch to two columns.
+2. Choose **Add equipment**. Use **Custom device** for a box with your own dimensions and no assumed sockets. **Add port** lets you click a face or enter offsets to the socket centre from the left and bottom as seen from outside. Use local coordinates for recessed sockets.
+3. Use **Plan** to see the grid and the selected item's edge gaps. Drag to align centres or edges. Hold Alt to skip magnets. Drag the round grip at the rear corner to rotate. It snaps near multiples of 15° unless you hold Alt. Use **R** or **Shift+R** for quarter turns, or enter an angle. Displays and arms have separate swivel controls.
+4. Choose **Measure** and click two points. The ruler snaps to visible corners, centres and sockets. It measures horizontal distance, ignoring height. Press Escape or choose **Done**. Use the focus button beside zoom to inspect the selection.
+5. Check overlap warnings. **Show height** moves to a conflicting height. When available, **Find open space** moves one independent device to a clear spot. Undo restores its original position. **Blueprint** includes an **Equipment placement** sheet for reproducing the arrangement.
 
 ## Your projects
 
@@ -23,7 +31,7 @@ Private project access is checked on the Worker using the verified issuer and su
 ### Editing the workspace
 
 - Drag the desktop or its double arrow to change height. Select the display to expose its swivel arc and corner orientation button. Drag the shaft grip up and down in an elevation or three-quarter view. The screen stays above the desktop. The toolbar still offers Extend, Contract and Stop. Each pane fits the chosen front, back, left, right, top-down or three-quarter view. Drag empty space to pan, scroll to zoom and click empty space to clear selection.
-- Select an empty arm and choose **Add mounted monitor** or choose an existing display. Drag a freestanding screen near a free arm tip to snap it into place, or use **Display support** to switch arms or return to a desktop stand. Each arm supports one screen. A taller arm may be needed for portrait mode. The sampled travel estimate uses the chosen shaft height.
+- Select an empty arm and choose **Add mounted monitor** or choose an existing display. Drag a freestanding screen near a free arm tip to snap it into place, or use **Display support** to switch arms or return to a desktop stand. Each arm supports one screen. Enter the base size and clearance under **Stand dimensions**. If only a screen diagonal is known, **Estimate from screen diagonal** uses the active panel ratio and equal borders on all sides. Check the estimate against the enclosure. A taller arm may be needed for portrait mode. The sampled travel estimate uses the chosen shaft height.
 - Use the eye beside an item to switch to a faint outline. Hidden devices stay in the plan and move to the end of their list. Their geometry stops occluding the cables. X-ray reveals the full runs. In the normal view the selected cable becomes dotted where a solid obscures it.
 - **Add point** inserts a clip between two chosen anchors. The Position menu can place two clips around a desktop edge. Double-click a segment for direct placement. Drag the point onto an edge or a visible surface, or hold Alt while dragging to skip snapping. Straight, 90° and elliptical paths are selected per cable. Existing projects keep straight routes.
 - Select a device and use Ctrl+C and Ctrl+V to create an independently editable copy of the entire attachment tree without wiring. One undo removes the whole pasted group. Delete removes an item, with confirmation for attached cables. Use Ctrl+Z to undo. Drag the panel boundaries or the horizontal handles inside each panel to resize. Double-click a handle to reset it.
@@ -45,7 +53,8 @@ Stock equipment and supported new connections start with editable **Sample** val
 
 - The physical model sums route segments in millimetres. A 90° bend joins perpendicular legs. An elliptical bend samples a quarter ellipse in 16 segments. For the same support height, bends are in plan. Otherwise they join horizontal and vertical movement. Slack is separate. It checks both relevant desk limits, current angles and arm samples every 5° from −60° to +60°. It checks coupled pairs together and uses a bounded search for three or more interacting arms. Allow for unsampled positions, collisions, cable stiffness, bends and sag.
 - Purchase lengths are suggestions. Patch picks the next common size above the longest sampled route plus slack: 0.5, 1, 1.5, 2, 3, 5, 10 or 15 m, or 1, 3, 6, 10, 15, 25 or 50 ft. A blank installed length stays unknown until you set it. **To buy** in Blueprint groups missing, short and low-slack cables.
-- Profiles are snapshots. Generic dimensions and port locations need review. A floor tower snaps to the desk base and respects the travel envelope. A clamp stays inside the desk footprint. Other equipment can overlap. Projected tube shading and occlusion use 3D centerlines against the stock solids. Cables do not automatically reroute around obstacles. **Passes through the desktop** marks a run that cuts through the top now, at either height limit or in the longest sampled pose. Its measured length follows that shortcut, so the real run is longer. The cable panel offers a route around an edge or through a tray. A clip named Grommet marks a real hole. Other solids are not checked. Crowded labels and equipment can overlap.
+- Profiles are snapshots. Generic dimensions and port locations need review. A floor tower slides against the desk frame, accounting for its angle and the full height range. A clamp stays inside the desk footprint. Overlap checks compare oriented boxes for individual parts throughout desk travel at the current swivel angles. Hidden parts count. Touching faces are allowed. Curved parts can warn early. Warnings allow intentional overlaps. Automatic placement uses rectangular footprints and may miss a tight fit.
+- Projected tube shading and occlusion use 3D centerlines against the stock solids. Cables do not automatically reroute around obstacles. **Passes through the desktop** marks a run that cuts through the top now, at either height limit or in the longest sampled pose. Its measured length follows that shortcut, so the real run is longer. The cable panel offers a route around an edge or through a tray. A clip named Grommet marks a real hole. Cable clearance checks cover the desktop only. Crowded labels can overlap.
 - USB data requests follow explicit links on hubs and docks to compare port and cable ratings up to the host. Edit **USB path to host** on a downstream port to specify its upstream socket and any documented internal stage count. Schematic shows a minimum when the count is unknown. The supplied USB hub and dock have template paths. Other models require confirmation. Power and display checks cover each individual cable and its ports. Display checks compare one resolution, refresh rate, colour depth and compression setting at a time. A different configuration remains unconfirmed. Unknown evidence stays unknown. Model-specific forwarding, host restrictions, power budgets and end-to-end bandwidth are incomplete.
 - Live search is optional. An explicit signed-in search sends the model name with a specification query to Perplexity. Keep private information out of model names. The Worker reuses results across users for 30 days. Each user gets up to five uncached attempts per UTC day. The database permits 100 attempts total including failures. This cap does not reset daily. Manual entry stays available.
 - Each save request is limited to 512 KiB, 256 devices, 512 cables, 128 ports per device and 128 anchors per cable.
@@ -62,7 +71,7 @@ npm run build
 npm run dev
 ```
 
-Vite alone runs the anonymous editor. For a local Worker with isolated D1 storage, build first, then run the following commands. Rebuild after frontend edits.
+Vite alone runs the anonymous editor. Update the Worker and client together. Existing files open with the default finish and orientation. Older builds with strict validation can reject custom devices or documents with finish, leg, monitor stand or rotation fields. For a local Worker with isolated D1 storage, build first, then run the following commands. Rebuild after frontend edits.
 
 ```sh
 node node_modules/wrangler/bin/wrangler.js d1 migrations apply patch --local

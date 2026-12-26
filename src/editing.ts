@@ -1,9 +1,10 @@
 import type { Desk, Device, Project } from './model'
 import { angleFor } from './arms'
 import { reparent } from './anchors'
-import { world } from './geometry'
+import { heading, world } from './geometry'
 import { copyEquipment } from './modelList'
-import { armBase, placeDevice } from './placement'
+import { footprint } from './footprint'
+import { fitLegs, placeDevice } from './placement'
 import { resized } from './snapping'
 
 import { onStand } from './mounts'
@@ -73,7 +74,13 @@ export function removeItem(p: Project, id: string): Project {
       if (d.parent !== id) return d
       const [x, y, z] = world(p, d.parent, d.at)
       if (d.kind === 'monitor') return onStand(p, d, [x, 0, z])
-      return { ...d, parent: base, at: [x, base === 'desk' ? y - p.desk.height : y, z] as Device['at'] }
+      const yaw = heading(p, d.id)
+      return {
+        ...d,
+        ...(yaw || d.yaw !== undefined ? { yaw } : {}),
+        parent: base,
+        at: [x, base === 'desk' ? y - p.desk.height : y, z] as Device['at'],
+      }
     })
   const primary = devices.find((d) => d.kind === 'arm')
   const q = {
@@ -103,15 +110,23 @@ export function constrained(p: Project) {
   )
 }
 
-const footprint = (d: Device) => (d.kind === 'arm' ? armBase(d.size[0]) : [d.size[0], d.size[2]])
 /** Keep everything carried by the desktop inside a new outline. */
 export function resizeDesk(p: Project, desk: Desk): Project {
-  const next = constrained(resized(p, desk))
-  if (desk.width === p.desk.width && desk.depth === p.desk.depth) return next
-  return next.devices.reduce(
-    (result, d) => (d.parent === 'desk' ? placeDevice(result, d.id, d.at) : result),
-    next,
-  )
+  if (desk.legs) desk = { ...desk, legs: desk.min === desk.max ? fitLegs(desk, desk.legs) : undefined }
+  const old = p.desk
+  const outlineChanged = desk.width !== old.width || desk.depth !== old.depth
+  const baseChanged =
+    desk.thickness !== old.thickness ||
+    desk.min !== old.min ||
+    desk.max !== old.max ||
+    desk.legs !== old.legs
+  const next = resized(p, desk)
+  if (!outlineChanged && !baseChanged) return next
+  return next.devices.reduce((result, d) => {
+    if ((outlineChanged && d.parent === 'desk') || (d.parent === 'floor' && d.kind === 'tower'))
+      return placeDevice(result, d.id, d.at)
+    return result
+  }, next)
 }
 /** Desk-mounted equipment that cannot fit inside the outline at all. */
 export function oversize(p: Project) {
