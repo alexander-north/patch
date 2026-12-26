@@ -25,7 +25,7 @@ import { FinishPicker } from './FinishPicker'
 import { fitLegs, turnDevice, placeDevice } from './placement'
 import { motion } from './motion'
 import { useMemo, useState } from 'react'
-import { attachment, reparent } from './anchors'
+import { attachment, facing, reparent } from './anchors'
 import ClipDialog from './ClipDialog'
 import { atWorst, poseLabel } from './arms'
 import { CableRatings, PortRatings } from './Ratings'
@@ -95,7 +95,9 @@ export function Inspector({
                   <div className="fit-notice" key={other}>
                     <div>
                       <TriangleAlert size={15} />
-                      {hit.now ? 'Overlaps now' : 'Overlaps at ' + formatLength(hit.height)}
+                      {hit.now
+                        ? 'Overlaps now'
+                        : 'Overlaps during travel, such as at ' + formatLength(hit.height)}
                     </div>
                     <button onClick={() => select(other)}>
                       {other === 'desk' ? '' : other + ' · '}
@@ -220,7 +222,7 @@ export function Inspector({
                             {(['size', 'side', 'end'] as const).map((key, i) => (
                               <Field
                                 key={key}
-                                label={['Leg width', 'Side inset', 'End inset'][i]}
+                                label={['Leg width', 'Side inset', 'Front inset'][i]}
                                 value={desk.legs![key]}
                                 min={i === 0 ? 1 : 0}
                                 scale="size"
@@ -230,7 +232,10 @@ export function Inspector({
                               />
                             ))}
                           </div>
-                          <p>Measure to the outside of a leg from the side and front edges.</p>
+                          <p>
+                            Measure to the outside of a leg from the side and front edges. The back
+                            matches the front.
+                          </p>
                         </>
                       )}
                     </>
@@ -616,7 +621,9 @@ function DevicePanel({
               p={p}
               parent={d.parent}
               exclude={d}
-              change={(parent) => update({ parent, at: attachment(p, d, parent) })}
+              change={(parent) =>
+                update({ parent, at: attachment(p, d, parent), ...facing(p, d, parent) })
+              }
             />
             <h3>Position · {unitName()}</h3>
             <Vector

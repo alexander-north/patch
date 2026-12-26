@@ -206,6 +206,9 @@ function App() {
   }
   function commit(q: Project, transient = false) {
     if (!transient && q !== origin.current) {
+      // A drag ends on the object already shown. React would skip that update and
+      // leave Undo, the unsaved label and guest recovery behind, so pass a copy.
+      if (q === latest.current) q = { ...q }
       past.current = [...past.current.slice(-79), origin.current]
       origin.current = q
       future.current = []
@@ -216,8 +219,7 @@ function App() {
   function stop() {
     go(null)
     nudging.current = false
-    // A fresh object renders again, so the unsaved state follows the new undo step.
-    if (origin.current !== latest.current) commit({ ...latest.current })
+    if (origin.current !== latest.current) commit(latest.current)
   }
   function undo(redo = false) {
     if (nudging.current) stop()

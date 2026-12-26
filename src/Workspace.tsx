@@ -15,7 +15,7 @@ import {
 import type { Project, Vec, View, WorkspaceProps } from './model'
 import { measure, cableLine, world } from './geometry'
 import { ReachSummary } from './ui'
-import { useUnits, formatLength, formatRun, plain, unitName } from './units'
+import { useUnits, formatLength, formatRun, plain, toInput, unitName } from './units'
 import { desktopCrossings } from './clearance'
 import { CableTubes } from './CableTubes'
 import { Handles, pullDesk } from './Handles'
@@ -710,7 +710,11 @@ function Pane({
           ) : (
             <>
               {marks.length ? 'Choose end' : 'Choose start'}
-              {hover?.name ? ' · ' + hover.name : ' · Alt for free placement'}
+              {hover?.name ? (
+                ' · ' + hover.name
+              ) : (
+                <span className="alt-hint"> · Alt for free placement</span>
+              )}
             </>
           )}
           <button onClick={resetRule}>Done</button>
@@ -719,7 +723,7 @@ function Pane({
       {view === 'Top' && !hidden.includes('desk') && !measuring && width > 370 && (
         <div className="plan-scale">
           <span style={{ width: gridStep(camera.scale) * camera.scale }} />
-          {plain(gridStep(camera.scale))} {unitName()} grid
+          {toInput(gridStep(camera.scale))} {unitName()} grid
         </div>
       )}
       <button

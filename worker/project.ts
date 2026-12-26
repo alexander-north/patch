@@ -101,8 +101,9 @@ const desk = z
     (d) =>
       !d.legs ||
       (d.min === d.max &&
-        d.legs.side + d.legs.size <= d.width / 2 &&
-        d.legs.end + d.legs.size <= d.depth / 2),
+        // Legs fitted flush to the centre can round a hair past it.
+        d.legs.side + d.legs.size <= d.width / 2 + 1e-6 &&
+        d.legs.end + d.legs.size <= d.depth / 2 + 1e-6),
     'Invalid leg placement',
   )
   .refine((d) => d.min <= d.height && d.height <= d.max && d.thickness < d.min, 'Invalid desk limits')

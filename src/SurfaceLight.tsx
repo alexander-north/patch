@@ -11,19 +11,22 @@ export function SurfaceLight({ solids, hidden, camera, level }: Props) {
     if ((id === 'desk' && level !== 0) || hidden.includes(id)) continue
     const bounds = new Box3()
     for (const f of faces) for (const v of f.points) bounds.expandByPoint(new Vector3(...v))
-    const { min, max } = bounds
+    const { min } = bounds
     if (Math.abs(object.matrixWorld.elements[13] + min.y - level) > 0.01) continue
+    // Follow the outline that touches the surface, which is convex but not always a box.
+    const base = new Map<string, [number, number]>()
+    for (const f of faces)
+      for (const [x, y, z] of f.points) if (y - min.y < 0.01) base.set(x + ',' + z, [x, z])
+    const center = bounds.getCenter(new Vector3())
+    const angle = ([x, z]: [number, number]) => Math.atan2(z - center.z, x - center.x)
     paths.push(
       path(
-        [
-          [min.x, min.z],
-          [max.x, min.z],
-          [max.x, max.z],
-          [min.x, max.z],
-        ].map(([x, z]) => {
-          const p = new Vector3(x, min.y, z).applyMatrix4(object.matrixWorld)
-          return camera.point([p.x + 7, level, p.z + 6])
-        }),
+        [...base.values()]
+          .sort((a, b) => angle(a) - angle(b))
+          .map(([x, z]) => {
+            const p = new Vector3(x, min.y, z).applyMatrix4(object.matrixWorld)
+            return camera.point([p.x + 7, level, p.z + 6])
+          }),
       ) + 'Z',
     )
   }

@@ -17,13 +17,13 @@ function Position({ p, d, edit }: Props) {
       <h3>Base position · {unitName()}</h3>
       <div className="pair">
         <Field
-          label="X"
+          label="Across (X)"
           scale="size"
           value={d.at[0]}
           commit={(s) => edit(placeDevice(p, d.id, [+s, d.at[1], d.at[2]]))}
         />
         <Field
-          label="Z"
+          label="Depth (Z)"
           scale="size"
           value={d.at[2]}
           commit={(s) => edit(placeDevice(p, d.id, [d.at[0], d.at[1], +s]))}

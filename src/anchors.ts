@@ -1,5 +1,5 @@
 import type { Anchor, Cable, Project, Vec, Device } from './model'
-import { route, world } from './geometry'
+import { heading, normalizeAngle, route, world } from './geometry'
 import { limits } from './mounts'
 import { nextId } from './example'
 
@@ -30,6 +30,14 @@ export function attachment(p: Project, d: Device, parent: string): Vec {
   if (support) return [0, support.size[1], 0]
   const [x, , z] = world(p, d.parent, d.at)
   return [x, 0, z]
+}
+
+/** Keep the direction equipment faces when it moves to another support. */
+export function facing(p: Project, d: Device, parent: string): Partial<Device> {
+  if (d.kind === 'arm' || d.kind === 'monitor') return {}
+  const base = p.devices.some((x) => x.id === parent) ? heading(p, parent) : 0
+  const yaw = Math.round(normalizeAngle(heading(p, d.id) - base) * 1e6) / 1e6
+  return yaw === (d.yaw ?? 0) ? {} : { yaw }
 }
 
 type Pt = [number, number]

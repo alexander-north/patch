@@ -279,6 +279,10 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
         [w * 0.4, 0, -F],
         [-w * 0.4, 0, -F],
       ]
+      // The shell slopes outward, so the lower edge is visible from above.
+      front.normal = [0, 0.14 * d, h]
+      back.normal = [0, 0.04 * d, -h]
+      sides.forEach((side, i) => (side.normal = [i ? h : -h, 0.1 * w, 0]))
       stroke(top, [
         [0, h, -d * 0.46],
         [0, h, 0],

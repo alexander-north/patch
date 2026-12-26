@@ -205,7 +205,7 @@ function PlacementSheet({ p, revision }: { p: Project; revision?: number }) {
           <span>
             {p.desk.finish ?? 'Maple'} · {p.desk.legs ? 'Four legs' : 'Two columns'}
           </span>
-          <span>All lengths in {unitName()}</span>
+          <span>All lengths in {unitName() === 'in' ? 'inches' : 'mm'}</span>
         </div>
         <p>
           {p.desk.legs && (
@@ -226,7 +226,7 @@ function PlacementSheet({ p, revision }: { p: Project; revision?: number }) {
                 <th style={{ width: '22%' }}>Width × height × depth</th>
                 <th>From left</th>
                 <th>From back</th>
-                <th>Floor</th>
+                <th>Above floor</th>
                 <th>Angle</th>
                 <th>Left / back gaps</th>
               </tr>

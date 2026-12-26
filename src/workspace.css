@@ -200,7 +200,9 @@
   top: 54px;
   left: 12px;
   gap: 7px;
-  background: none;
+  padding: 3px 7px;
+  margin-left: -7px;
+  background: #fffefad9;
   box-shadow: none;
   border: none;
   font: 11px var(--mono);
@@ -211,6 +213,11 @@
   height: 6px;
   border: solid currentColor;
   border-width: 0 1px 1px;
+}
+@media (pointer: coarse) {
+  .alt-hint {
+    display: none;
+  }
 }
 @container (max-width:485px) {
   .measure-tip {

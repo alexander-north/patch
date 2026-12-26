@@ -2,17 +2,23 @@ import { useState } from 'react'
 import { empty } from './example'
 import { DeskPreview } from './DeskPreview'
 import { Modal, LengthInput } from './ui'
-import { factor, formatLength, unitName, setUnits, useUnits } from './units'
+import { factor, formatLength, unitName, setUnits, useUnits, type Units } from './units'
 import { FinishPicker } from './FinishPicker'
 import { fitLegs } from './placement'
 import type { Finish, Project } from './model'
+
+// Common round sizes for each system, held in millimetres.
+const defaults: Record<Units, Record<'width' | 'depth' | 'thickness' | 'min' | 'max', string>> = {
+  mm: { width: '1600', depth: '800', thickness: '35', min: '720', max: '1220' },
+  in: { width: '1524', depth: '762', thickness: '38.1', min: '736.6', max: '1219.2' },
+}
 
 export function Setup({ close, create }: { close: () => void; create: (p: Project) => void }) {
   const unit = useUnits()
   const [finish, choose] = useState<Finish>('Maple')
   const [name, setName] = useState('')
   const [fixed, lock] = useState(false)
-  const [dims, set] = useState({ width: '1600', depth: '800', thickness: '35', min: '720', max: '1220' })
+  const [dims, set] = useState(defaults[unit])
   const width = +dims.width,
     depth = +dims.depth,
     thickness = +dims.thickness,
@@ -52,6 +58,11 @@ export function Setup({ close, create }: { close: () => void; create: (p: Projec
           [60, 30],
           [72, 30],
         ]
+  function measureIn(next: Units) {
+    // Only untouched starting sizes change. Entered measurements are converted.
+    if (dims === defaults[unit]) set(defaults[next])
+    setUnits(next)
+  }
   function field(key: keyof typeof dims, label: string) {
     return (
       <label key={key + unit} className="field">
@@ -90,7 +101,7 @@ export function Setup({ close, create }: { close: () => void; create: (p: Projec
           <FinishPicker value={finish} change={choose} />
           <div className="segments">
             {(['mm', 'in'] as const).map((u) => (
-              <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnits(u)}>
+              <button key={u} type="button" aria-pressed={unit === u} onClick={() => measureIn(u)}>
                 {u}
               </button>
             ))}

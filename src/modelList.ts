@@ -1,4 +1,6 @@
 import { freeSpace } from './space'
+import { conflicts, separate } from './fit'
+import { stock as solids } from './stock'
 import { footprint } from './footprint'
 import { attachment } from './anchors'
 import { nextId, onFloor, stock } from './example'
@@ -82,8 +84,20 @@ function place(p: Project, device: Device, all: Device[]): Vec {
       300,
       -depth / 2 - 100 - d / 2,
     ]
-  if (device.parent === 'floor') return [width / 2 + w / 2 + 80 + siblings.length * (w + 30), 0, 0]
-  if (device.kind === 'tray') return [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
+  if (device.parent === 'floor') {
+    // Start beside the desk and step past anything already standing there.
+    let x = width / 2 + w / 2 + 80
+    for (const s of [...siblings].sort((a, b) => a.at[0] - b.at[0])) {
+      const [sw, sd] = footprint(s)
+      if (Math.abs(s.at[2]) < (d + sd) / 2 && Math.abs(s.at[0] - x) < (w + sw) / 2 + 30)
+        x = s.at[0] + (w + sw) / 2 + 30
+    }
+    return [x, 0, 0]
+  }
+  if (device.kind === 'tray') {
+    const under: Vec = [0, -thickness - h - 20, -depth / 2 + d / 2 + 25]
+    return freeSpace(p.desk, device, siblings, under, 16) ?? under
+  }
   const far = Math.max(0, (depth - d) / 2)
   const keyboard = [...siblings].reverse().find((s) => s.kind === 'keyboard')
   const pointing = device.kind === 'mouse' && keyboard
@@ -190,6 +204,15 @@ export function makeDevices(p: Project, rows: ModelRow[]) {
       arm.at = [Math.min(margin, Math.max(-margin, centre)), 0, -Math.max(0, p.desk.depth / 2 - 100)]
       edge += display.size[0] + gap
     }
+  }
+  // Footprints ignore what hangs above the desktop, such as a mounted screen
+  // and its arm. Check the actual parts and use a clear spot when there is one.
+  for (const [i, device] of batch.entries()) {
+    if (device.parent !== 'desk' || device.kind === 'tray') continue
+    const setup = { ...p, devices: [...p.devices, ...batch] }
+    if (!conflicts(setup, solids(setup)).some((c) => c.a === device.id || c.b === device.id)) continue
+    const clear = separate(setup, device.id)?.devices.find((d) => d.id === device.id)
+    if (clear) batch[i] = clear
   }
   return batch
 }
