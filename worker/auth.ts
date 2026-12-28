@@ -44,13 +44,28 @@ async function sessionDigest<T extends AppEnv>(c: RequestContext<T>) {
   return token && /^[\w-]{43}$/.test(token) ? digest(c.env, 'session:' + token) : null
 }
 
+// XAuth reserves this entire subject prefix for managed demo accounts.
+// Patch owner IDs are local UUIDs, so check the provider subject on every read.
+function isWebsiteSubject(subject: unknown): subject is string {
+  return (
+    typeof subject === 'string' &&
+    subject.length <= 255 &&
+    subject.trim().length > 0 &&
+    !subject.startsWith('reviewer_')
+  )
+}
+
 export async function getUser<T extends AppEnv>(c: RequestContext<T>): Promise<{ id: string } | null> {
   if (new URL(c.req.url).origin !== c.env.APP_ORIGIN) return null
   const hash = await sessionDigest(c)
   if (!hash) return null
-  return c.env.DB.prepare('SELECT user_id AS id FROM sessions WHERE digest=? AND expires>?')
-    .bind(hash, Date.now())
-    .first<{ id: string }>()
+  const user = await c.env.DB.prepare(
+    `SELECT u.id, u.subject FROM sessions s JOIN users u ON u.id=s.user_id
+     WHERE s.digest=? AND s.expires>? AND u.issuer=?`,
+  )
+    .bind(hash, Date.now(), c.env.ISSUER)
+    .first<{ id: string; subject: string }>()
+  return user && isWebsiteSubject(user.subject) ? { id: user.id } : null
 }
 
 // Only trusted, same-issuer discovery endpoints may receive credentials.
@@ -113,8 +128,7 @@ async function verify(env: Bindings, code: string, signin: Signin) {
   const multiple = Array.isArray(payload.aud) && payload.aud.length > 1
   if (
     payload.nonce !== signin.nonce ||
-    typeof payload.sub !== 'string' ||
-    !payload.sub.trim() ||
+    !isWebsiteSubject(payload.sub) ||
     ((multiple || payload.azp !== undefined) && payload.azp !== env.CLIENT_ID)
   ) {
     throw new Error('Inconsistent identity claims')
