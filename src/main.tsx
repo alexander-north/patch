@@ -44,6 +44,7 @@ import { example } from './example'
 import { copyDesk, findDesk, publicDesks, type DeskExample } from './publicDesks'
 import { Setup } from './Setup'
 import { Home, Account } from './Home'
+import { ThemeToggle } from './ThemeToggle'
 import { Divider, Visibility } from './Panels'
 import { constrained, copyTree, pasteDevice, removeItem } from './editing'
 import type { Device } from './model'
@@ -783,11 +784,12 @@ function App() {
           window.setTimeout(() => (key === 's' ? shortcut.current.save() : shortcut.current.print()), 0)
           return
         }
-        if (!writing && key === 'z') {
+        const canUndo = !writing || (e.target instanceof HTMLInputElement && e.target.type === 'range')
+        if (canUndo && key === 'z') {
           e.preventDefault()
           undo(e.shiftKey)
         }
-        if (!writing && key === 'y' && e.ctrlKey) {
+        if (canUndo && key === 'y' && e.ctrlKey) {
           e.preventDefault()
           undo(true)
         }
@@ -912,6 +914,7 @@ function App() {
                     : 'New project'}
             </span>
             <div className="grow" />
+            <ThemeToggle />
             <button className="icon help" title="Quick guide" onClick={() => open('help')}>
               <CircleHelp />
             </button>
@@ -1218,9 +1221,10 @@ function App() {
                           onChange={edit}
                           xray={xray}
                           layout={focus === null ? layout : 'single'}
-                          views={focus === null ? views : [views[focus]]}
+                          focus={focus}
+                          views={views}
                           onExpand={(i) => motion(() => expand(focus === null ? i : null))}
-                          onView={(i, v) => look(views.map((x, j) => (j === (focus ?? i) ? v : x)))}
+                          onView={(i, v) => look(views.map((x, j) => (j === i ? v : x)))}
                         />
                       </div>
                     </>

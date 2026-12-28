@@ -20,6 +20,7 @@ import { formatLength, formatRun, plain, unitName, setUnits, useUnits } from './
 import type { Project } from './model'
 import type { FileRow, Saved } from './projectApi'
 import { OpenFile } from './OpenFile'
+import { ThemeToggle } from './ThemeToggle'
 import './home.css'
 
 export type AccountProps = {
@@ -267,7 +268,7 @@ function Demo({ home }: { home: HomeProps }) {
           />
         </label>
         <div className={'demo-result ' + m.currentStatus}>
-          <span>C01 · {formatRun(m.current)}</span>
+          <span>C01 needs {formatRun(m.required ?? m.current)}</span>
           <b>
             {formatLength(gap)}{' '}
             {short ? 'short' : margin < 0 ? 'below slack target' : 'spare with slack'}
@@ -367,6 +368,7 @@ export function Home(props: HomeProps) {
         >
           {unitName()} / {unitName('run')}
         </button>
+        <ThemeToggle />
         <Account {...props} />
       </header>
       <main inert={busy}>

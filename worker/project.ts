@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Project } from '../src/model'
+import { cameraViews, type Project } from '../src/model'
 
 const label = z
   .string()
@@ -74,14 +74,27 @@ const device = z
     'Invalid monitor stand',
   )
 const cable = z.strictObject({
-  bend: z.enum(['elbow', 'ellipse']).optional(),
+  bend: z.enum(['elbow', 'ellipse', 'straight']).optional(),
+  sag: z.number().min(0).max(80).optional(),
+  startHandle: at.optional(),
+  endHandle: at.optional(),
   ratings: ratings.optional(),
   needs: ratings.optional(),
   id,
   name: label,
   from: end,
   to: end,
-  anchors: z.array(z.strictObject(attachment)).max(128),
+  anchors: z
+    .array(
+      z.strictObject({
+        ...attachment,
+        incoming: at.optional(),
+        outgoing: at.optional(),
+        free: z.boolean().optional(),
+        split: z.number().min(0).max(1024).optional(),
+      }),
+    )
+    .max(128),
   length: length.nullable(),
   slack: length,
 })
@@ -156,7 +169,7 @@ export const projectSchema = z
       .strictObject({
         layout: z.enum(['columns', 'rows', 'grid']),
         focus: z.number().int().min(0).max(3).nullable(),
-        views: z.array(z.enum(['Perspective', 'Front', 'Back', 'Side', 'Left', 'Top'])).length(4),
+        views: z.array(z.enum(cameraViews)).length(4),
         xray: z.boolean(),
         selected: z.union([id, z.literal('')]),
         hidden: z.array(id).max(769).optional(),

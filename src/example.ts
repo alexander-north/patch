@@ -64,8 +64,10 @@ export function stock(
   else if (kind === 'laptop') {
     add('USB-C', 'both', -65)
     add('HDMI', 'out', 65)
-  } else if (kind === 'speaker') add('3.5 mm', 'in')
-  else if (kind === 'strip')
+  } else if (kind === 'speaker') {
+    add('3.5 mm', 'in')
+    add('3.5 mm', 'out', w * 0.25, h / 2, 'Speaker link out')
+  } else if (kind === 'strip')
     for (let i = 0; i < 5; i++) add('AC', 'out', (i - 2) * 55, h / 2, 'Outlet ' + (i + 1))
   else if (kind === 'outlet')
     for (const x of [-30, 30])
@@ -126,7 +128,7 @@ export function example(): Project {
       ...cable('C01', 'DisplayPort', end('P01'), end('M01'), 2500),
       anchors: [
         { id: 'a1', name: 'Tray exit', parent: 'T01', at: [590, 32, 0] },
-        { id: 'a2', name: 'Tray clip', parent: 'T01', at: [-220, 32, 0] },
+        { id: 'a2', name: 'Tray clip', parent: 'T01', at: [-180, 32, 0] },
         { id: 'a3', name: 'Rear edge', parent: 'desk', at: [0, 0, -415] },
         { id: 'a4', name: 'Arm base', parent: 'A01', at: [0, 40, -30] },
         { id: 'a5', name: 'Arm clip', parent: 'A01', at: [0, 355, 55] },

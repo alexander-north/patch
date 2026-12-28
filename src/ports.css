@@ -31,14 +31,14 @@
   position: relative;
 }
 .ep-input input {
-  border: 1px solid #d8d9d1;
+  border: 1px solid var(--line, #d8d9d1);
   border-radius: 6px;
-  background: white;
+  background: var(--field-bg, white);
   padding: 6px 26px 6px 8px;
   width: 100%;
   height: 34px;
   font-size: 12px;
-  color: #282c24;
+  color: var(--text, #282c24);
   text-overflow: ellipsis;
 }
 .ep-input svg {
@@ -57,8 +57,8 @@
 .ep-list {
   position: fixed;
   z-index: 20;
-  background: white;
-  border: 1px solid #cbcfc4;
+  background: var(--field-bg, white);
+  border: 1px solid var(--line, #cbcfc4);
   border-radius: 7px;
   box-shadow: 0 5px 15px #282c2421;
   padding: 4px;
@@ -73,7 +73,7 @@
   font-weight: 400;
   cursor: pointer;
   overflow-wrap: anywhere;
-  color: #282c24;
+  color: var(--text, #282c24);
 }
 .ep-list [role='option'][data-highlight='true'] {
   background: var(--active);
@@ -83,7 +83,7 @@
 }
 .ep-list [aria-disabled='true'] {
   color: var(--sub);
-  background: #f9f9f7;
+  background: var(--surface, #f9f9f7);
   cursor: not-allowed;
 }
 .ep-list p {
@@ -96,7 +96,7 @@
   font-size: 11px;
 }
 .ep-saved {
-  color: #32684d;
+  color: var(--success, #32684d);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -108,10 +108,10 @@
   max-width: 310px;
   margin: 14px auto;
   border-radius: 5px;
-  border: 1px solid #8b978e;
+  border: 1px solid var(--muted-border, #8b978e);
   background:
     linear-gradient(90deg, transparent 49.8%, #6e867345 50%, transparent 50.2%),
-    linear-gradient(transparent 49%, #6e867345 50%, transparent 51%), #eff1ea;
+    linear-gradient(transparent 49%, #6e867345 50%, transparent 51%), var(--teal-bg, #eff1ea);
 }
 .socket-map span,
 .socket-map b {
@@ -119,9 +119,9 @@
   transform: translate(-50%, 50%);
   width: 12px;
   height: 9px;
-  border: 1px solid #5a6259;
+  border: 1px solid var(--port-line, #5a6259);
   border-radius: 2px;
-  background: #cfd5cc;
+  background: var(--port, #cfd5cc);
 }
 .socket-map b {
   border-radius: 50%;

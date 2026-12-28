@@ -51,10 +51,24 @@ export type Device = {
   stand?: { width: number; depth: number; lift: number }
   pivot?: number
 }
-export type Anchor = { id: string; name: string; parent: string; at: Vec }
+export type Anchor = {
+  id: string
+  name: string
+  parent: string
+  at: Vec
+  /** Bézier offsets in the same local frame as at. */
+  incoming?: Vec
+  outgoing?: Vec
+  free?: boolean
+  /** Cubic index plus local parameter within the unsplit span. */
+  split?: number
+}
 export type End = { device: string; port: string }
 export type Cable = {
-  bend?: 'elbow' | 'ellipse'
+  bend?: 'elbow' | 'ellipse' | 'straight'
+  sag?: number
+  startHandle?: Vec
+  endHandle?: Vec
   id: string
   name: string
   from: End
@@ -94,12 +108,31 @@ export type Project = {
   cables: Cable[]
   diagram: Record<string, [number, number]>
 }
-export type View = 'Front' | 'Back' | 'Side' | 'Left' | 'Top' | 'Perspective'
+export const cameraViews = [
+  'Front',
+  'Back',
+  'Side',
+  'Perspective',
+  'RearPerspective',
+  'Left',
+  'Top',
+] as const
+export type View = (typeof cameraViews)[number]
+export const viewLabels: Record<View, string> = {
+  Front: 'Front',
+  Back: 'Back',
+  Side: 'Right side',
+  Left: 'Left side',
+  Top: 'Top-down',
+  Perspective: 'Three-quarter',
+  RearPerspective: 'Rear three-quarter',
+}
 export type Layout = 'single' | 'columns' | 'rows' | 'grid'
 // desk origin is centre of top surface. floor origin directly below it. Parent 'desk', 'floor' or device ID.
 // Primary arm rotates around local Y by desk.angle. Secondary arms can override it. Its children and anchors inherit rotation.
 export type WorkspaceProps = {
   project: Project
+  focus?: number | null
   hidden?: string[]
   animating?: boolean
   selected: string

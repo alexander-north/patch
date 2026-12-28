@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Printer } from 'lucide-react'
-import type { Project, View } from './model'
+import { cameraViews, viewLabels, type Project, type View } from './model'
 import { WorkspaceSheet } from './Workspace'
 import { WiringSheet } from './Schematic'
 import { atWorst, angleFor, poseLabel, swivels } from './arms'
@@ -25,16 +25,6 @@ const sheets = {
 }
 type Sheet = keyof typeof sheets
 const names = Object.keys(sheets) as Sheet[]
-const views: View[] = ['Perspective', 'Front', 'Side', 'Back', 'Left', 'Top']
-const name = (v: View) =>
-  ({
-    Perspective: 'Three-quarter',
-    Side: 'Right side',
-    Left: 'Left side',
-    Top: 'Top-down',
-    Front: 'Front',
-    Back: 'Back',
-  })[v]
 function toggle<T>(items: T[], v: T) {
   return items.includes(v) ? items.filter((x) => x !== v) : [...items, v]
 }
@@ -84,7 +74,7 @@ export default function Blueprint({
         {chosen.includes('workspace') && (
           <>
             <h3>Workspace views · up to 4</h3>
-            {views.map((v) => (
+            {cameraViews.map((v) => (
               <label key={v}>
                 <input
                   type="checkbox"
@@ -95,7 +85,7 @@ export default function Blueprint({
                   }
                   onChange={() => show(toggle(angles, v))}
                 />
-                {name(v)}
+                {viewLabels[v]}
               </label>
             ))}
             {cable && (
@@ -148,7 +138,7 @@ export default function Blueprint({
                 {angles.map((v) => (
                   <figure key={v}>
                     <WorkspaceSheet project={sample} view={v} selected={cable?.id} />
-                    <figcaption>{name(v)}</figcaption>
+                    <figcaption>{viewLabels[v]}</figcaption>
                   </figure>
                 ))}
               </div>

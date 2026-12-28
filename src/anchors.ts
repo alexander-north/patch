@@ -1,5 +1,7 @@
 import type { Anchor, Cable, Project, Vec, Device } from './model'
-import { heading, normalizeAngle, route, world } from './geometry'
+import { heading, normalizeAngle, cableCurves, world } from './geometry'
+import { rotateOffset, splitCurve } from './cablePath'
+import { Vector3 } from 'three'
 import { limits } from './mounts'
 import { nextId } from './example'
 
@@ -16,7 +18,14 @@ export function local(p: Project, parent: string, point: Vec): Vec {
   return [cos * x - sin * depth, y, sin * x + cos * depth]
 }
 export function reparent(p: Project, a: Anchor, parent: string): Anchor {
-  return { ...a, parent, at: local(p, parent, world(p, a.parent, a.at)) }
+  const delta = heading(p, a.parent) - heading(p, parent)
+  return {
+    ...a,
+    parent,
+    at: local(p, parent, world(p, a.parent, a.at)),
+    ...(a.incoming && { incoming: rotateOffset(a.incoming, delta).toArray() }),
+    ...(a.outgoing && { outgoing: rotateOffset(a.outgoing, delta).toArray() }),
+  }
 }
 export function attachment(p: Project, d: Device, parent: string): Vec {
   const support = p.devices.find((x) => x.id === parent)
@@ -64,24 +73,134 @@ export function closestSegment(points: Pt[], cursor: Pt) {
   }
   return { segment, t }
 }
-export function insertClip(p: Project, c: Cable, index: number, t = 0.5, support?: string): Cable {
-  const nodes = route(p, c)
-  const a = nodes[index],
-    b = nodes[index + 1]
-  if (!a || !b || c.anchors.length >= 128) return c
-  const point = a.map((value, i) => value + (b[i] - value) * t) as Vec
+export type Side = 'incoming' | 'outgoing'
+
+function parentAt(c: Cable, node: number) {
+  return node === 0 ? c.from.device : node > c.anchors.length ? c.to.device : c.anchors[node - 1].parent
+}
+
+function withHandle(c: Cable, node: number, side: Side, value?: Vec): Cable {
+  if (node === 0) return { ...c, startHandle: value }
+  if (node > c.anchors.length) return { ...c, endHandle: value }
+  return { ...c, anchors: c.anchors.map((a, i) => (i === node - 1 ? { ...a, [side]: value } : a)) }
+}
+
+function offset(p: Project, c: Cable, node: number, v: Vector3) {
+  return rotateOffset(v.toArray(), -heading(p, parentAt(c, node))).toArray()
+}
+
+export function handles(p: Project, c: Cable, node: number) {
+  const curves = cableCurves(p, c)
+  const prev = curves[node - 1]?.at(-1),
+    next = curves[node]?.[0]
+  return { point: prev?.[3] ?? next?.[0], incoming: prev?.[2], outgoing: next?.[1] }
+}
+
+export function moveHandle(
+  p: Project,
+  c: Cable,
+  node: number,
+  side: Side,
+  delta: Vec,
+  independent = false,
+) {
+  const controls = handles(p, c, node)
+  const tip = controls[side]
+  if (!tip || !controls.point) return c
+  const next = tip
+    .clone()
+    .sub(controls.point)
+    .add(new Vector3(...delta))
+  const other = side === 'incoming' ? 'outgoing' : 'incoming'
+  const opposite = controls[other]
+  let result = withHandle(c, node, side, offset(p, c, node, next))
+  if (opposite) {
+    // Rotate the opposite handle with this one, keeping its pull independent.
+    const v = opposite.clone().sub(controls.point)
+    if (!independent && next.lengthSq() > 0) v.copy(next.clone().setLength(-v.length()))
+    result = withHandle(result, node, other, offset(p, c, node, v))
+  }
+  return result
+}
+
+export function resetHandles(c: Cable, node?: number): Cable {
+  if (node === undefined)
+    return {
+      ...c,
+      startHandle: undefined,
+      endHandle: undefined,
+      anchors: c.anchors.map(({ incoming, outgoing, split, ...a }) => a),
+    }
+  if (node === 0) return { ...c, startHandle: undefined }
+  if (node === c.anchors.length + 1) return { ...c, endHandle: undefined }
+  const next = releaseSplit(c, node - 1)
+  return {
+    ...next,
+    anchors: next.anchors.map((a, i) =>
+      i === node - 1 ? { ...a, incoming: undefined, outgoing: undefined, split: undefined } : a,
+    ),
+  }
+}
+
+// Release the shortened handles on either side of a split when rejoining.
+function releaseSplit(c: Cable, index: number) {
+  if (c.anchors[index]?.split == null) return c
+  return withHandle(withHandle(c, index, 'outgoing'), index + 2, 'incoming')
+}
+
+export function removePoint(c: Cable, index: number) {
+  if (!c.anchors[index]) return c
+  const next = releaseSplit(c, index)
+  return { ...next, anchors: next.anchors.filter((_, i) => i !== index) }
+}
+
+export function insertClip(
+  p: Project,
+  c: Cable,
+  index: number,
+  t = 0.5,
+  support?: string,
+  free = true,
+): Cable {
+  const span = cableCurves(p, c)[index]
+  if (!span || c.anchors.length >= 128) return c
+  // Split the actual cubic at the chosen parameter (de Casteljau).
+  const part = Math.min(span.length - 1, Math.floor(t * span.length))
+  const u = t * span.length - part
+  const [[, ab, left, point], [, right, de]] = splitCurve(span[part], u)
   const prev = c.anchors[index - 1]?.parent,
     next = c.anchors[index]?.parent
   const parent = support ?? (prev === next && prev ? prev : 'desk')
   const clip: Anchor = {
-    name: 'Clip ' + (c.anchors.length + 1),
+    name: (free ? 'Point ' : 'Clip ') + (c.anchors.length + 1),
     id: nextId(c.anchors, 'clip'),
     parent,
-    at: local(p, parent, point),
+    at: local(p, parent, point.toArray()),
   }
   const anchors = [...c.anchors]
   anchors.splice(index, 0, clip)
-  return { ...c, anchors }
+  let result = { ...c, anchors }
+  if (!free) return result
+  clip.free = true
+  const lower = c.anchors[index - 1]?.split ?? 0
+  const upper = c.anchors[index]?.split ?? Infinity
+  const piece = Math.floor(lower) + part
+  const lo = Math.max(piece, lower),
+    hi = Math.min(piece + 1, upper)
+  clip.split = lo + u * (hi - lo)
+  const incoming = u === 0 && part > 0 ? span[part - 1][2].clone() : left
+  clip.incoming = offset(p, result, index + 1, incoming.sub(point))
+  clip.outgoing = offset(p, result, index + 1, right.sub(point))
+  const start = part === 0 ? ab : span[0][1].clone()
+  const end = part === span.length - 1 ? de : span.at(-1)![2].clone()
+  result = withHandle(result, index, 'outgoing', offset(p, result, index, start.sub(span[0][0])))
+  result = withHandle(
+    result,
+    index + 2,
+    'incoming',
+    offset(p, result, index + 2, end.sub(span.at(-1)![3])),
+  )
+  return result
 }
 export function mounts(p: Project): Omit<Anchor, 'id'>[] {
   const d = p.desk

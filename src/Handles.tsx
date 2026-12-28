@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import type { Device, Project, View, WorkspaceProps } from './model'
 import type { Point, projection } from './drawing'
-import { path } from './drawing'
+import { isOblique, path } from './drawing'
 import { RotateCw } from 'lucide-react'
 import { turnDevice } from './placement'
 import { angleFor, setAngle, swivels } from './arms'
@@ -14,14 +14,14 @@ type Camera = ReturnType<typeof projection>
 type Props = {
   project: Project
   camera: Camera
-  view: View | 'Top' | 'Left'
+  view: View
   selected: string
   onChange: WorkspaceProps['onChange']
   hidden?: string[]
 }
 type Dial = { origin: Point; u: Point; v: Point }
-const ink = '#246769'
-const paper = '#fffefa'
+const ink = 'var(--teal, #246769)'
+const paper = 'var(--field-bg, #fffefa)'
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 
 function atHeight(p: Project, height: number): Project {
@@ -62,14 +62,14 @@ export function armDial(project: Project, arm: Device, camera: Camera, view: Pro
   const origin = camera.point(world(project, arm.id, [0, pivot, 0]))
   // Keep the grip beyond the rear display ports so it cannot swallow clicks
   // intended for the selected connection in the common starting views.
-  const clearance = view === 'Perspective' ? 44 : view === 'Top' ? 21 : 0
+  const clearance = isOblique(view) ? 44 : view === 'Top' ? 21 : 0
   const radius = clamp(
     arm.size[2] * camera.scale + clearance,
     45,
     Math.max(46, Math.min(camera.width, camera.height) * 0.36),
   )
   let dial: Dial
-  if (view === 'Perspective' || view === 'Top') {
+  if (isOblique(view) || view === 'Top') {
     // Top and oblique views can show an arc parallel to the arm tip's travel.
     const straight = setAngle(project, arm.id, 0)
     const basis = (x: number, z: number): Point => {
@@ -245,7 +245,7 @@ function tag(x: number, y: number, text: string) {
       <text
         y="3.5"
         textAnchor="middle"
-        fill="white"
+        fill={paper}
         fontSize="10.5"
         fontFamily="IBM Plex Mono,monospace"
       >

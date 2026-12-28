@@ -4,16 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#faf9f5" />
+    <style>
+      :root { background: #faf9f5; color: #414341 }
+      @media screen {
+        :root[data-theme="dark"] { color-scheme: dark; background: #141819; color: #e3e7e4 }
+      }
+    </style>
+    <script src="/theme.js"></script>
     <link rel="icon" type="image/svg+xml" href="/patch.svg" />
     <title>Patch · Desk & cable planner</title>
   </head>
-  <body style="margin: 0; background: #faf9f5">
+  <body style="margin: 0">
     <div id="root">
-      <main style="margin:12vh auto;width:min(340px,90vw);font:15px/1.6 system-ui;color:#414341">
+      <main style="margin:12vh auto;width:min(340px,90vw);font:15px/1.6 system-ui">
         <img src="/patch.svg" width="36" height="36" alt="Patch" />
         <p>Opening Patch…</p>
         <noscript>Enable JavaScript to use the desk planner.</noscript>
-        <a style="color:#99401e" href="/">Reload projects</a>
+        <a style="color:inherit" href="/">Reload projects</a>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

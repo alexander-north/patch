@@ -19,15 +19,15 @@ test('Studio C01 separates current reach from sampled travel, including service 
   assert.equal(Math.round(check('Fits', 'Short').currentMargin!), 112)
   p.desk.height = 1220
   const high = check('Short', 'Short')
-  assert.equal(Math.round(high.current - c.length!), 172)
-  assert.equal(Math.round(-high.currentMargin!), 322)
+  assert.equal(Math.round(high.current - c.length!), 179)
+  assert.equal(Math.round(-high.currentMargin!), 329)
   const peak = measure(atWorst(p, high), c)
-  assert.equal(Math.round(peak.current), 2688)
-  assert.equal(Math.round(peak.current + c.slack), 2838)
+  assert.equal(Math.round(peak.current), 2699)
+  assert.equal(Math.round(peak.current + c.slack), 2849)
   c.length = 3000
-  assert.equal(Math.round(check('Fits', 'Fits').margin!), 162)
+  assert.equal(Math.round(check('Fits', 'Fits').margin!), 151)
   p.desk.height = 720
-  c.length = 2750
+  c.length = 2800
   check('Fits', 'Tight')
   c.length = null
   check('Unknown', 'Unknown')

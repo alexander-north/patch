@@ -290,7 +290,7 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     workspace: {
       layout: 'grid',
       focus: 3,
-      views: ['Perspective', 'Side', 'Front', 'Back'],
+      views: ['Perspective', 'RearPerspective', 'Front', 'Back'],
       xray: true,
       selected: 'desk',
     },

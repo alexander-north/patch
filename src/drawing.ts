@@ -2,28 +2,32 @@ import { Box3, Matrix4, OrthographicCamera, Vector3 } from 'three'
 import type { Project, Vec, View } from './model'
 import { standParts } from './footprint'
 import type { Solid } from './stock'
-import { cableLine, travel, world } from './geometry'
+import { travel, world, cableSpans } from './geometry'
 
 export type Point = [number, number]
 export type CameraState = { zoom: number; pan: Point }
 export const initialCamera: CameraState = { zoom: 1, pan: [0, 0] }
-type Angle = View | 'Top' | 'Left'
+export function isOblique(view: View) {
+  return view === 'Perspective' || view === 'RearPerspective'
+}
+
 export function projection(
   project: Project,
-  view: Angle,
+  view: View,
   w: number,
   h: number,
   state = initialCamera,
   currentFit = false,
 ) {
   const { width, depth, max } = project.desk
-  const facing: Record<Angle, Vec> = {
+  const facing: Record<View, Vec> = {
     Front: [0, 0, 1],
     Back: [0, 0, -1],
     Side: [1, 0, 0],
     Left: [-1, 0, 0],
     Top: [0, 1, 0],
     Perspective: [0.67, 0.49, 1],
+    RearPerspective: [0.67, 0.49, -1],
   }
   const position = new Vector3(...facing[view]).normalize()
   const camera = new OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 100000)
@@ -96,7 +100,8 @@ export function projection(
   }
   for (const cable of project.cables) {
     if (hidden.has(cable.id)) continue
-    if (currentFit && cable.bend) for (const point of cableLine(project, cable)) include(point)
+    if (currentFit)
+      for (const span of cableSpans(project, cable)) for (const point of span) include(point)
     for (const anchor of cable.anchors) includeTravel(anchor.parent, anchor.at)
     for (const end of [cable.from, cable.to])
       if (hidden.has(end.device)) {
@@ -137,8 +142,14 @@ export function projection(
     offsetY,
     scale,
     point: (v: Vec) => projectPoint(v, matrix),
+    // A free control point moves in the plane parallel to the screen.
+    // Unlike a device on the desktop it can change height in a 3D view.
+    screenDelta(dx: number, dy: number): Vec {
+      const m = matrix.elements
+      return [0, 4, 8].map((i) => (m[i] * dx + m[i + 1] * dy) / (scale * scale)) as Vec
+    },
     delta(dx: number, dy: number, clip: boolean): Vec {
-      if (view === 'Perspective' || view === 'Top') {
+      if (isOblique(view) || view === 'Top') {
         const m = matrix.elements
         const det = m[0] * m[9] - m[8] * m[1]
         return [(dx * m[9] - dy * m[8]) / det, 0, (dy * m[0] - dx * m[1]) / det]
@@ -171,7 +182,7 @@ export function frameSelection(
   }
   const cable = p.cables.find((c) => c.id === id)
   if (cable)
-    for (const point of cableLine(p, cable))
+    for (const point of cableSpans(p, cable).flat())
       bounds.expandByPoint(new Vector3(...point).applyMatrix4(camera.matrix))
   if (bounds.isEmpty()) return initialCamera
   const center = bounds.getCenter(new Vector3()),
@@ -200,37 +211,40 @@ export function surfaces(solids: Solid[], camera: ReturnType<typeof projection>)
       const { object, centre, faces } = solid
       const depth = new Vector3(...centre).applyMatrix4(object.matrixWorld).dot(camera.position)
       const bounds = new Box3()
-      const screen = new Box3()
       for (const face of faces)
         for (const v of face.points) {
           const point = new Vector3(...v).applyMatrix4(object.matrixWorld)
           bounds.expandByPoint(point)
-          point.applyMatrix4(camera.matrix)
-          screen.expandByPoint(point.setZ(0))
         }
-      return { solid, i, depth, bounds, screen, prerequisites: new Set<number>() }
+      return { solid, i, depth, bounds, prerequisites: new Set<number>() }
     })
     .filter((x) => Number.isFinite(x.depth))
     .sort((a, b) => a.depth - b.depth)
-  const axes = (['y', 'z', 'x'] as const).filter((key) => camera.position[key] !== 0)
+  const axes = ['y', 'z', 'x'] as const
   for (let i = 0; i < entries.length; i++)
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i],
         b = entries[j]
-      // Unrelated solids must not create artificial dependency cycles.
-      if (!a.screen.intersectsBox(b.screen)) continue
+      // Find the interval of distances along the view ray for which translating
+      // A would overlap B on all three axes. Screen rectangles alone introduce
+      // false ordering cycles at oblique angles, hiding objects on the desk.
+      let near = -Infinity,
+        far = Infinity
       for (const k of axes) {
-        if (a.bounds.max[k] <= b.bounds.min[k] + 0.01) {
-          if (camera.position[k] > 0) b.prerequisites.add(a.i)
-          else a.prerequisites.add(b.i)
+        const dir = camera.position[k]
+        const lo = b.bounds.min[k] - a.bounds.max[k]
+        const hi = b.bounds.max[k] - a.bounds.min[k]
+        if (!dir) {
+          if (lo <= 0 && hi >= 0) continue
+          near = Infinity
           break
         }
-        if (b.bounds.max[k] <= a.bounds.min[k] + 0.01) {
-          if (camera.position[k] > 0) a.prerequisites.add(b.i)
-          else b.prerequisites.add(a.i)
-          break
-        }
+        near = Math.max(near, (dir > 0 ? lo : hi) / dir)
+        far = Math.min(far, (dir > 0 ? hi : lo) / dir)
       }
+      if (near >= far) continue
+      if (near >= -0.01) b.prerequisites.add(a.i)
+      else if (far <= 0.01) a.prerequisites.add(b.i)
     }
   const ordered: typeof entries = []
   while (entries.length) {

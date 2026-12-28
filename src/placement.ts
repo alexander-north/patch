@@ -2,6 +2,7 @@ import type { Device, Project, Vec } from './model'
 import { onStand, snapDisplay, support, slide } from './mounts'
 import { normalizeAngle, world } from './geometry'
 
+import { clearPoint } from './desktopRouting'
 import { towerPlacement } from './tower'
 import { fitTop } from './footprint'
 export { armBase } from './footprint'
@@ -52,7 +53,11 @@ export function moved(
         c.id === id
           ? {
               ...c,
-              anchors: c.anchors.map((a, i) => (i === clip ? { ...a, at: offset(a.parent, a.at) } : a)),
+              anchors: c.anchors.map((a, i) => {
+                if (i !== clip) return a
+                const at = offset(a.parent, a.at)
+                return { ...a, at: snap && a.parent === 'desk' && !c.bend ? clearPoint(p, at) : at }
+              }),
             }
           : c,
       ),

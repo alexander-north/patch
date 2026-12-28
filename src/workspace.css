@@ -8,7 +8,7 @@
   gap: 1px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  background: #c9cac2;
+  background: var(--muted-border, #c9cac2);
 }
 .pw-board:is(.pw-columns, .pw-grid) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -17,17 +17,18 @@
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 .pw-board .pw-pane {
+  --view-width: 152px;
   container-type: inline-size;
   position: relative;
   overflow: hidden;
   min-width: 0;
   min-height: 0;
-  background-color: #faf9f5;
+  background-color: var(--canvas);
   background-image:
-    linear-gradient(#8882750b 1px, transparent 1px),
-    linear-gradient(90deg, #8882750b 1px, transparent 1px),
-    linear-gradient(#88827510 1px, transparent 1px),
-    linear-gradient(90deg, #88827510 1px, transparent 1px);
+    linear-gradient(var(--grid-small, #8882750b) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-small, #8882750b) 1px, transparent 1px),
+    linear-gradient(var(--grid-large, #88827510) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-large, #88827510) 1px, transparent 1px);
   background-size:
     20px 20px,
     20px 20px,
@@ -63,10 +64,10 @@
 .pw-board .pw-expand,
 .pw-board .pw-zoom {
   position: absolute;
-  border: 1px solid #d6d6cd;
+  border: 1px solid var(--line, #d6d6cd);
   box-shadow: 0 1px 2px #3a342509;
-  background: #fffefaed;
-  color: #3b3e37;
+  background: var(--overlay, #fffefaed);
+  color: var(--text, #3b3e37);
   border-radius: 6px;
   font:
     500 12px/1.2 'Inter Variable',
@@ -108,13 +109,14 @@
   cursor: pointer;
 }
 .pw-board .pw-zoom button {
+  min-height: 0;
   height: 27px;
 }
 .pw-board .pw-expand:hover,
 .pw-board .pw-zoom button:hover,
 .pw-board .pw-view:hover {
-  background: #f3f2ec;
-  color: #171a14;
+  background: var(--surface, #f3f2ec);
+  color: var(--text, #171a14);
 }
 
 .pw-board .pw-reach {
@@ -130,20 +132,20 @@
     500 11px 'IBM Plex Mono',
     monospace;
   padding: 5px 8px;
-  border: 1px solid #d6d6cd;
-  background: #fffefaed;
+  border: 1px solid var(--line, #d6d6cd);
+  background: var(--overlay, #fffefaed);
   border-radius: 6px;
-  color: #414341;
+  color: var(--text, #414341);
   pointer-events: none;
 }
 .pw-board .pw-reach b {
-  color: #bc441c;
+  color: var(--highlight, #bc441c);
 }
 .pw-board .pw-solid:not([data-id='desk']):hover {
-  stroke: #b04924;
+  stroke: var(--highlight, #b04924);
 }
 .pw-board .pw-cable:hover {
-  stroke: #b04924;
+  stroke: var(--highlight, #b04924);
 }
 @container (max-width: 320px) {
   .pw-board .pw-reach {
@@ -153,6 +155,7 @@
 }
 
 .pw-board .plan-tools,
+.curve-tools,
 .measure-tip,
 .plan-scale {
   position: absolute;
@@ -161,12 +164,37 @@
   gap: 3px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fffefaf5;
+  background: var(--overlay, #fffefaf5);
   box-shadow: 0 2px 5px #30251408;
 }
 .pw-board .plan-tools {
   top: 12px;
-  left: 134px;
+  left: calc(21px + var(--view-width));
+}
+.curve-tools {
+  top: 49px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  box-shadow: 0 2px 6px #3025141a;
+  white-space: nowrap;
+}
+.curve-tools b {
+  font: 500 12px var(--mono);
+  color: var(--teal, #106c69);
+  padding: 0 9px;
+}
+.curve-tools button {
+  gap: 4px;
+  padding: 4px 7px;
+}
+.curve-tools button[aria-label='Remove point'] {
+  color: var(--accent);
+}
+@container (max-width: 510px) {
+  .curve-tools {
+    top: 86px;
+  }
 }
 .plan-tools button,
 .measure-tip button {
@@ -177,7 +205,7 @@
 }
 .plan-tools button[aria-pressed='true'],
 .measure-tip button {
-  background: #106c69;
+  background: var(--teal, #106c69);
   color: white;
 }
 .measure-tip button:hover:not(:disabled) {
@@ -202,11 +230,11 @@
   gap: 7px;
   padding: 3px 7px;
   margin-left: -7px;
-  background: #fffefad9;
+  background: var(--overlay, #fffefad9);
   box-shadow: none;
   border: none;
   font: 11px var(--mono);
-  color: #106c69;
+  color: var(--teal, #106c69);
   pointer-events: none;
 }
 .plan-scale span {
@@ -230,9 +258,9 @@
   cursor: pointer;
 }
 .pw-board .pw-pane[data-plan] {
-  background-image: radial-gradient(#8a8f7c2b 0.75px, transparent 0.75px);
+  background-image: radial-gradient(var(--grid-large, #8a8f7c2b) 0.75px, transparent 0.75px);
   background-size: 15px 15px;
 }
 .pw-board .pw-pane .pw-view {
-  width: 113px;
+  width: min(var(--view-width), calc(100% - 62px));
 }

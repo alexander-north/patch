@@ -79,8 +79,8 @@
   background: var(--panel);
 }
 .desk-gallery .desk-card:hover:not(:disabled) {
-  background: white;
-  border-color: #c8ac99;
+  background: var(--field-bg, white);
+  border-color: var(--tile-border, #c8ac99);
   box-shadow: 0 4px 16px #2c291f0b;
 }
 .desk-preview {
@@ -88,8 +88,8 @@
   place-items: center;
   height: 180px;
   background:
-    radial-gradient(circle, #dfdfd7 0.85px, transparent 1px) center/15px 15px,
-    #faf9f5;
+    radial-gradient(circle, var(--grid-large, #dfdfd7) 0.85px, transparent 1px) center/15px 15px,
+    var(--canvas);
   pointer-events: none;
 }
 .desk-preview svg {
@@ -154,7 +154,7 @@
   padding-right: 40px;
 }
 .public-desks .desk-card {
-  border-color: #dadbd3;
+  border-color: var(--line, #dadbd3);
 }
 .public-desks .desk-card > .lucide {
   color: var(--accent);
@@ -219,8 +219,8 @@ button.primary.danger:hover:not(:disabled) {
   margin: 0 0 16px;
   padding: 10px 16px;
   border-radius: 7px;
-  background: #fff5df;
-  color: #654708;
+  background: var(--warning-bg, #fff5df);
+  color: var(--warning, #654708);
   overflow-wrap: anywhere;
 }
 .desk-recovery > svg {
@@ -269,7 +269,7 @@ button.primary.danger:hover:not(:disabled) {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
   overflow: hidden;
-  border: 1px solid #d5dad3;
+  border: 1px solid var(--line, #d5dad3);
   border-radius: 16px;
   box-shadow: 0 5px 20px #34332907;
 }
@@ -278,10 +278,10 @@ button.primary.danger:hover:not(:disabled) {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background-color: #f4f5ee;
+  background-color: var(--surface, #f4f5ee);
   background-image:
-    linear-gradient(#667b6910 1px, transparent 1px),
-    linear-gradient(90deg, #667b6910 1px, transparent 1px);
+    linear-gradient(var(--grid-small, #667b6910) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-small, #667b6910) 1px, transparent 1px);
   background-size: 22px 22px;
   background-position: center;
 }
@@ -296,10 +296,10 @@ button.primary.danger:hover:not(:disabled) {
   flex-direction: column;
   justify-content: center;
   padding: 26px clamp(24px, 3vw, 44px);
-  background: #fffefa;
+  background: var(--panel);
 }
 .demo-kicker {
-  color: #186966;
+  color: var(--teal, #186966);
   display: flex;
   align-items: center;
   font-size: 10px;
@@ -343,19 +343,19 @@ button.primary.danger:hover:not(:disabled) {
   width: 100%;
   margin: 0;
   cursor: ew-resize;
-  accent-color: #136b65;
+  accent-color: var(--teal, #136b65);
 }
 .demo-result {
   margin: 12px 0 20px;
   padding: 8px 10px;
   border-radius: 7px;
-  background: #edf4ed;
+  background: var(--success-bg, #edf4ed);
 }
 .demo-result.short {
-  background: #fcebe4;
+  background: var(--danger-bg, #fcebe4);
 }
 .demo-result.tight {
-  background: #fff2d8;
+  background: var(--warning-bg, #fff2d8);
 }
 .demo-result b {
   font-weight: 570;

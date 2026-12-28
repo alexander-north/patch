@@ -16,9 +16,9 @@ export type Face = {
   detail: Detail[]
 }
 export type Solid = { object: Group; centre: Vec; faces: Face[]; id: string }
-const light = '#fffefa',
-  shade = '#d9ddd6',
-  dark = '#bcc6be'
+const light = 'var(--device-top, #fffefa)',
+  shade = 'var(--device-side, #d9ddd6)',
+  dark = 'var(--device-shadow, #bcc6be)'
 
 function block(
   solids: Solid[],
@@ -44,9 +44,30 @@ function block(
     faces.push(f)
     return f
   }
-  const front = face([0, 0, 1], grey ? shade : '#f5f4ee', [L, T, F], [R, T, F], [R, B, F], [L, B, F])
-  const back = face([0, 0, -1], grey ? dark : '#f3f2ed', [L, T, K], [R, T, K], [R, B, K], [L, B, K])
-  const top = face([0, 1, 0], grey ? '#ecebe5' : light, [L, T, K], [R, T, K], [R, T, F], [L, T, F])
+  const front = face(
+    [0, 0, 1],
+    grey ? shade : 'var(--device-front, #f5f4ee)',
+    [L, T, F],
+    [R, T, F],
+    [R, B, F],
+    [L, B, F],
+  )
+  const back = face(
+    [0, 0, -1],
+    grey ? dark : 'var(--device-front, #f3f2ed)',
+    [L, T, K],
+    [R, T, K],
+    [R, B, K],
+    [L, B, K],
+  )
+  const top = face(
+    [0, 1, 0],
+    grey ? 'var(--device-top, #ecebe5)' : light,
+    [L, T, K],
+    [R, T, K],
+    [R, T, F],
+    [L, T, F],
+  )
   const sides = [L, R].map((edge, i) =>
     face(
       [i ? 1 : -1, 0, 0],
@@ -152,7 +173,7 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
             [-w / 2 + 0.08 * glint, h - (u + 0.042) * glint, F],
             [-w / 2 + 0.08 * glint, h - (u + 0.01) * glint, F],
           ],
-          '#ffffff94',
+          'var(--reflection, #ffffff94)',
           0,
         )
       }
@@ -237,7 +258,11 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
               [a, h, z + d * 0.068],
               [a, h, z - d * 0.068],
             ],
-            j === 0 && unit === 1 ? '#edab87' : length > 1 && length < 5 ? '#e1e5de' : '#fffefa',
+            j === 0 && unit === 1
+              ? 'var(--keycap, #edab87)'
+              : length > 1 && length < 5
+                ? 'var(--device-side, #e1e5de)'
+                : 'var(--device-top, #fffefa)',
             0.48,
           )
         }
@@ -322,7 +347,14 @@ function equipment(solids: Solid[], group: Group, device: Device, p: Project) {
         undefined,
         1.6,
       )
-      for (let i = -1; i <= 1; i++) panel(i * 0.25 * w - w * 0.065, h * 0.35, w * 0.13, h * 0.3, dark)
+      for (const {
+        at: [x, y, z],
+      } of device.ports) {
+        if (Math.abs(Math.abs(z) - F) > 0.01) continue
+        const dx = Math.min(8, w / 2 - Math.abs(x)),
+          dy = Math.min(4, y, h - y)
+        if (dx > 0 && dy > 0) panel(x - dx, y - dy, dx * 2, dy * 2, dark, z < 0)
+      }
       break
     case 'laptop':
       stroke(

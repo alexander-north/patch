@@ -22,7 +22,7 @@ export default function ClipDialog({
   const points = [endpoint(p, c.from), ...c.anchors.map((a) => a.name), endpoint(p, c.to)]
   const options = mounts(p)
   const wrap = edges[snap - options.length]
-  const next = wrap ? wrapEdge(p, c, index, wrap) : insertClip(p, c, index)
+  const next = wrap ? wrapEdge(p, c, index, wrap) : insertClip(p, c, index, 0.5, undefined, snap < 0)
   const clip = next.anchors[index]
   if (!clip || c === next)
     return (
@@ -48,7 +48,7 @@ export default function ClipDialog({
       <label className="field">
         Position
         <select value={snap} onChange={(e) => set(+e.target.value)}>
-          <option value={-1}>Midpoint of this segment</option>
+          <option value={-1}>Point on this curve</option>
           <optgroup label="Wrap around the desktop">
             {edges.map((edge, i) => (
               <option disabled={c.anchors.length > 126} key={edge} value={options.length + i}>

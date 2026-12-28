@@ -1,9 +1,14 @@
 import type { Cable, Device, End, Project, Vec } from './model'
+import { autoSag, curveBuilder, pathLength, sampleSpan } from './cablePath'
 import { angleFor, swivels } from './arms'
 
 export type Reach = 'short' | 'tight' | 'fits' | 'unknown'
 export type Measurement = {
+  /** Drawn route including any loose cable hanging in the current pose. */
   current: number
+  /** Required reach before automatic sag, when enabled. */
+  required?: number
+  /** Maximum required reach during travel. */
   worst: number
   height: number
   /** Primary arm angle kept for existing single-arm documents. */
@@ -18,11 +23,9 @@ export type Measurement = {
 }
 
 type Rotation = { degrees: number; cos: number; sin: number }
-type Joint = { id: string; start: Rotation; turn: Rotation; links: Link[] }
+type Joint = { id: string; start: Rotation; turn: Rotation }
 type Step = { device: Device; joint?: Joint; fixed?: Rotation }
 type Frame = { chain: Step[]; lifts: boolean; at: Vec }
-type Link = { from: Frame; to: Frame; bend?: Cable['bend']; horizontal?: boolean }
-
 function rotation(degrees: number): Rotation {
   const radians = (degrees * Math.PI) / 180
   return { degrees, cos: Math.cos(radians), sin: Math.sin(radians) }
@@ -43,7 +46,7 @@ function frame(
     let joint = joints.get(device.id)
     if (swivels(device) && !joint) {
       const start = rotation(angleFor(p, device.id))
-      joint = { id: device.id, start, turn: start, links: [] }
+      joint = { id: device.id, start, turn: start }
       joints.set(device.id, joint)
     }
     chain.push({
@@ -134,74 +137,41 @@ export function route(p: Project, c: Cable): Vec[] {
   return points(p, c).map((f) => transform(f, p.desk.height))
 }
 
-// Each span uses two perpendicular axes. For equal-height rigid supports
-// the turn lies in plan. Otherwise it joins a vertical and a horizontal leg.
-// Decide the plane once per link so crossing an endpoint height during travel
-// never changes the topology of a cable.
-function makeLink(from: Frame, to: Frame, bend: Cable['bend']): Link {
-  return {
-    from,
-    to,
-    bend,
-    horizontal:
-      !!bend && from.lifts === to.lifts && Math.abs(transform(from, 0)[1] - transform(to, 0)[1]) < 1e-6,
-  }
-}
-const arc = Array.from({ length: 17 }, (_, i) => [
-  Math.sin((Math.PI * i) / 32),
-  1 - Math.cos((Math.PI * i) / 32),
-])
-function turn(a: Vec, b: Vec, horizontal?: boolean): Vec {
-  // Keep the vertical leg at the outer end, clear of the desktop where possible.
-  if (horizontal) return [b[0], a[1], a[2]]
-  return Math.hypot(a[0], a[2]) >= Math.hypot(b[0], b[2]) ? [a[0], b[1], a[2]] : [b[0], a[1], b[2]]
-}
-function lengthOf(a: Vec, b: Vec) {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-}
-function spanLength(a: Vec, b: Vec, link: Link) {
-  if (!link.bend) return lengthOf(a, b)
-  const corner = turn(a, b, link.horizontal)
-  const x = lengthOf(a, corner),
-    y = lengthOf(corner, b)
-  if (link.bend === 'elbow') return x + y
-  let total = 0
-  for (let i = 1; i < arc.length; i++)
-    total += Math.hypot(x * (arc[i][0] - arc[i - 1][0]), y * (arc[i][1] - arc[i - 1][1]))
-  return total
+function pathFor(p: Project, c: Cable, frames: Frame[]) {
+  if (!frames.length) return () => []
+  // Decide the bending plane once per span so crossing a port's height
+  // during the sweep does not switch a preset from vertical to horizontal.
+  const build = curveBuilder(
+    p,
+    c,
+    (i, j) => {
+      const a = frames[i],
+        b = frames[j]
+      return a.lifts === b.lifts && Math.abs(transform(a, 0)[1] - transform(b, 0)[1]) < 1e-6
+    },
+    frames.map((f) => f.lifts),
+  )
+  return (height: number, release = true) =>
+    build(
+      height,
+      frames.map((f) => transform(f, height)),
+      frames.map((f) =>
+        f.chain.reduce((n, s) => n + (s.joint?.turn.degrees ?? s.fixed?.degrees ?? 0), 0),
+      ),
+      release,
+    )
 }
 
-// Preserve the original clip interval for hit-testing a rendered bend.
-export function cableSpans(p: Project, c: Cable) {
-  const frames = points(p, c)
-  const nodes = frames.map((f) => transform(f, p.desk.height))
-  return nodes.slice(1).map((b, i) => {
-    const a = nodes[i]
-    if (!c.bend) return [a, b]
-    const corner = turn(a, b, makeLink(frames[i], frames[i + 1], c.bend).horizontal)
-    if (lengthOf(a, corner) < 1e-6 || lengthOf(b, corner) < 1e-6) return [a, b]
-    if (c.bend === 'elbow') return [a, corner, b]
-    return arc.map(([u, v], index) =>
-      index === 0
-        ? a
-        : index === arc.length - 1
-          ? b
-          : (a.map((n, j) => n + (corner[j] - n) * u + (b[j] - corner[j]) * v) as Vec),
-    )
-  })
+export function cableCurves(p: Project, c: Cable) {
+  return pathFor(p, c, points(p, c))(p.desk.height)
 }
+
+export function cableSpans(p: Project, c: Cable) {
+  return cableCurves(p, c).map((span) => sampleSpan(span))
+}
+
 export function cableLine(p: Project, c: Cable) {
   return cableSpans(p, c).flatMap((span, i) => (i ? span.slice(1) : span))
-}
-
-function distance(links: Link[], height: number) {
-  let sum = 0
-  for (const link of links) {
-    const a = transform(link.from, height),
-      b = transform(link.to, height)
-    sum += spanLength(a, b, link)
-  }
-  return sum
 }
 
 export const ANGLE_STEP = 5
@@ -223,45 +193,24 @@ function compare(c: Cable, length: number): { status: Reach; margin: number | nu
   }
 }
 
-/** Sweep only links changed by this joint. Leaves it at its best sampled pose. */
-function maximize(joint: Joint, h: number) {
-  const initial = distance(joint.links, h)
-  let best = initial,
-    turn = joint.turn
-  for (const candidate of sweep) {
-    joint.turn = candidate
-    const length = distance(joint.links, h)
-    if (length > best + EPSILON) {
-      best = length
-      turn = candidate
-    }
-  }
-  joint.turn = turn
-  return best - initial
-}
-
-/** Raw lengths exclude service slack. Compare the present pose and sampled maximum separately. */
+/** Test reach with automatic slack pulled out, keeping bends, manual edits
+ * and hidden sections. Service slack is a separate sizing allowance. */
 export function measure(p: Project, c: Cable): Measurement {
   const joints = new Map<string, Joint>()
   const frames = points(p, c, joints)
-  const links: Link[] = []
-  for (let i = 1; i < frames.length; i++) {
-    const link = makeLink(frames[i - 1], frames[i], c.bend)
-    links.push(link)
-    // A common ancestor rotates the complete segment rigidly. Only joints
-    // present on exactly one side of a segment can change its contribution.
-    for (const joint of joints.values()) {
-      const moves = (step: Step) => step.joint === joint
-      const a = link.from.chain.some(moves),
-        b = link.to.chain.some(moves)
-      if (a !== b || (link.horizontal && a && b)) joint.links.push(link)
-    }
+  const curves = pathFor(p, c, frames)
+  function distance(h: number) {
+    if (!frames.length) return NaN
+    return pathLength(curves(h, false))
   }
-  const active = [...joints.values()].filter((j) => j.links.length)
+  const active = [...joints.values()].filter(
+    (j) => frames.some((f) => !f.chain.some((s) => s.joint === j)) || (c.bend && c.bend !== 'straight'),
+  )
   const primary = p.devices.find((d) => d.kind === 'arm')
   const desk = p.desk
-  const current = links.length ? distance(links, desk.height) : NaN
-  let worst = current
+  const required = distance(desk.height)
+  const current = autoSag(c) && required < c.length! ? pathLength(curves(desk.height)) : required
+  let worst = required
   let { height, angle } = desk
   const snapshot = () => Object.fromEntries(active.map((j) => [j.id, j.turn.degrees]))
   let angles = snapshot()
@@ -274,40 +223,51 @@ export function measure(p: Project, c: Cable): Measurement {
     }
   }
 
-  // At fixed angles each segment is convex in height, so its sum peaks at a limit.
-  const heights = links.some((l) => l.from.lifts !== l.to.lifts) ? [desk.min, desk.max] : [desk.height]
-  const coupledPair = active.length === 2 && active[0].links.some((l) => active[1].links.includes(l))
+  // Include the actual pose, travel limits and off-grid joint positions.
+  // Two joints can interact even when separated by a shared guide.
+  const heights = frames.some((f) => f.lifts !== frames[0].lifts)
+    ? new Set([desk.min, desk.max, desk.height])
+    : [desk.height]
   for (const h of heights) {
-    for (const joint of active) joint.turn = joint.start
-    const base = distance(links, h)
-    consider(base, h)
-    for (const joint of active) {
-      consider(base + maximize(joint, h), h)
-      joint.turn = joint.start
-    }
-    if (coupledPair) {
-      // A shared segment depends on both angles. Check the 5° grid plus the
-      // current positions, without repeatedly measuring the fixed route.
+    for (const j of active) j.turn = j.start
+    consider(distance(h), h)
+    if (active.length === 2) {
       const [a, b] = active
-      const initialA = distance(a.links, h)
-      for (const turn of sweep) {
-        a.turn = turn
-        b.turn = b.start
-        const atA = base + distance(a.links, h) - initialA
-        consider(atA + maximize(b, h), h)
+      for (const x of [a.start, ...sweep])
+        for (const y of [b.start, ...sweep]) {
+          a.turn = x
+          b.turn = y
+          consider(distance(h), h)
+        }
+    } else {
+      // Bounded coordinate sweep for larger joint sets. Also check each
+      // joint independently at the original pose.
+      function optimize(j: Joint) {
+        let best = distance(h),
+          turn = j.turn
+        for (const t of sweep) {
+          j.turn = t
+          const length = distance(h)
+          if (length > best + EPSILON) {
+            best = length
+            turn = t
+          }
+        }
+        j.turn = turn
+        consider(best, h)
       }
-    } else if (active.length > 1) {
-      // Exact for uncoupled arms. For 3+ coupled arms, also check a bounded
-      // greedy combination instead of taking an exponential Cartesian product.
-      let length = base
-      for (const joint of active) length += maximize(joint, h)
-      consider(length, h)
+      for (const j of active) {
+        optimize(j)
+        j.turn = j.start
+      }
+      if (active.length > 1) for (const j of active) optimize(j)
     }
   }
   const { status, margin } = compare(c, worst)
-  const { status: currentStatus, margin: currentMargin } = compare(c, current)
+  const { status: currentStatus, margin: currentMargin } = compare(c, required)
   return {
     current,
+    ...(autoSag(c) ? { required } : {}),
     worst,
     height,
     angle,

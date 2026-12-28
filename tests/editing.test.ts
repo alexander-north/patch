@@ -99,5 +99,5 @@ test('documents saved before new parts and ports validate and stay as they were'
   const saved = JSON.parse(JSON.stringify(old))
   assert.deepEqual(projectSchema.parse(saved), saved)
   assert.deepEqual(removeItem(old, 'nothing'), old)
-  assert.equal(Math.round(measure(old, old.cables[0]).worst), 2688)
+  assert.equal(Math.round(measure(old, old.cables[0]).worst), 2699)
 })

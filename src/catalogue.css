@@ -1,6 +1,6 @@
 .cat {
   margin-top: 16px;
-  border-top: 1px solid #d6d6ce;
+  border-top: 1px solid var(--line, #d6d6ce);
   padding-top: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -18,17 +18,17 @@
 .cat small {
   font-size: 12px;
   line-height: 1.45;
-  color: #626763;
+  color: var(--secondary, #626763);
 }
 .cat small[role='alert'] {
-  color: #a03617;
+  color: var(--highlight, #a03617);
 }
 .cat textarea,
 .cat input,
 .cat select {
   padding: 7px 9px;
-  background: white;
-  border: 1px solid #c9cbc5;
+  background: var(--field-bg, white);
+  border: 1px solid var(--line, #c9cbc5);
   border-radius: 5px;
   font: inherit;
   min-width: 0;
@@ -42,7 +42,7 @@
 .cat-item {
   display: grid;
   gap: 8px;
-  border-top: 1px solid #dfdfd8;
+  border-top: 1px solid var(--line, #dfdfd8);
   padding: 12px 0 4px;
 }
 .cat-measures {
@@ -54,15 +54,15 @@
   display: grid;
   gap: 4px;
   font-size: 11px;
-  color: #505954;
+  color: var(--secondary, #505954);
 }
 .cat-source {
-  background: #f1f1eb;
+  background: var(--surface, #f1f1eb);
   padding: 8px 10px;
   border-radius: 6px;
 }
 .cat-source a {
-  color: #284e45;
+  color: var(--teal, #284e45);
   flex: 1;
   min-width: 100px;
 }
@@ -73,8 +73,8 @@
   flex-shrink: 0;
 }
 .cat button[aria-pressed='true'] {
-  color: #2d6042;
-  background: #e3f0df;
+  color: var(--success, #2d6042);
+  background: var(--success-bg, #e3f0df);
 }
 .cat button:disabled {
   opacity: 0.5;
@@ -89,12 +89,12 @@
   align-items: center;
   gap: 10px;
   padding: 7px 4px;
-  border-bottom: 1px solid #dfdfd8;
+  border-bottom: 1px solid var(--line, #dfdfd8);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 .saved-list label:hover {
-  background: #f1f1eb;
+  background: var(--surface, #f1f1eb);
 }
 .saved-list input,
 .saved-list svg {

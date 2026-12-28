@@ -1,7 +1,7 @@
 .sg-board,
 .sg-sheet {
-  --sg-accent: #bd421d;
-  color: #2a302d;
+  --sg-accent: var(--highlight, #bd421d);
+  color: var(--text, #2a302d);
   font:
     13px/1.45 'Inter Variable',
     Inter,
@@ -14,27 +14,27 @@
   height: 100%;
   min-width: 0;
   width: 100%;
-  background: #faf9f5;
+  background: var(--canvas);
 }
 .sg-canvas {
   min-height: 0;
   position: relative;
 }
 .sg-board .react-flow {
-  color-scheme: light;
-  --xy-background-color: #faf9f5;
-  background-color: #faf9f5;
+  color-scheme: inherit;
+  --xy-background-color: var(--canvas);
+  background-color: var(--canvas);
   --xy-connectionline-stroke: var(--sg-accent);
   --xy-connectionline-stroke-width: 2.5;
-  --xy-controls-button-background-color: #fffefa;
-  --xy-controls-button-background-color-hover: #f1efe9;
-  --xy-controls-button-color: #303632;
-  --xy-controls-button-border-color: #d7d6cf;
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-background-color-hover: var(--surface, #f1efe9);
+  --xy-controls-button-color: var(--text, #303632);
+  --xy-controls-button-border-color: var(--line, #d7d6cf);
 }
 .sg-symbol {
   display: block;
   overflow: visible;
-  color: #252d29;
+  color: var(--text, #252d29);
   user-select: none;
 }
 .sg-mono {
@@ -94,7 +94,7 @@
 }
 .sg-board .react-flow__controls {
   box-shadow: 0 1px 5px #322c2114;
-  border: 1px solid #d2d3c9;
+  border: 1px solid var(--line, #d2d3c9);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -107,7 +107,7 @@
 }
 .sg-board .react-flow__attribution {
   font-size: 10px;
-  color: #74756b;
+  color: var(--secondary, #74756b);
 }
 .sg-empty {
   position: absolute;
@@ -123,8 +123,8 @@
 }
 .sg-info {
   padding: 10px 12px;
-  border-top: 1px solid #d5d4cd;
-  background: #fffefa;
+  border-top: 1px solid var(--line, #d5d4cd);
+  background: var(--panel);
   font-size: 12px;
   line-height: 1.5;
   max-height: 130px;
@@ -141,14 +141,14 @@
   flex-wrap: wrap;
 }
 .sg-info button {
-  border: 1px solid #cccac2;
+  border: 1px solid var(--line, #cccac2);
   padding: 5px 8px;
   font:
     500 11px/1.5 'IBM Plex Mono',
     monospace;
   border-radius: 5px;
-  color: #333530;
-  background: #fff;
+  color: var(--text, #333530);
+  background: var(--field-bg, #fff);
   cursor: pointer;
 }
 .sg-info button:hover {
@@ -161,8 +161,8 @@
   padding: clamp(16px, 4%, 42px);
   width: 100%;
   max-width: 940px;
-  border: 1px solid #cecec6;
-  background: #fffefa;
+  border: 1px solid var(--line, #cecec6);
+  background: var(--panel);
   overflow-wrap: anywhere;
 }
 .sg-heading {
@@ -179,7 +179,7 @@
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #62625e;
+  color: var(--secondary, #62625e);
 }
 .sg-heading h2 {
   margin: 5px 0 0;
@@ -205,7 +205,7 @@
 .sg-sheet :is(th, td) {
   text-align: left;
   padding: 6px;
-  border-bottom: 1px solid #cecec6;
+  border-bottom: 1px solid var(--line, #cecec6);
   vertical-align: top;
 }
 .sg-sheet th {
@@ -216,7 +216,7 @@
 }
 .sg-sheet p {
   font-size: 12px;
-  color: #62625e;
+  color: var(--secondary, #62625e);
 }
 @media print {
   .sg-sheet {

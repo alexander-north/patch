@@ -27,7 +27,7 @@
   flex: 1;
   min-width: 0;
   overflow: auto;
-  background: #edeee8;
+  background: var(--surface, #edeee8);
   padding: 24px;
 }
 .print-views {
@@ -40,7 +40,7 @@
 }
 .print-views figure {
   margin: 0;
-  border: 1px solid #cacdc5;
+  border: 1px solid var(--line, #cacdc5);
   break-inside: avoid;
 }
 .print-views figcaption {
@@ -53,7 +53,7 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;
   font-size: 11px;
-  border-top: 1px solid #cacdc5;
+  border-top: 1px solid var(--line, #cacdc5);
   padding-top: 10px;
 }
 .print-index b {

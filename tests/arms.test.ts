@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { angleFor, armFor, atWorst, poseLabel, setAngle } from '../src/arms'
-import { world, route, measure } from '../src/geometry'
+import { world, route, measure, cableLine } from '../src/geometry'
 import { projection } from '../src/drawing'
 import { cable, empty, end, stock } from '../src/example'
 import { moved } from '../src/placement'
@@ -61,8 +61,12 @@ test('selection finds the arm above a child and the arm reached through a cable 
 test('opposite arm rotations uncover a shortfall impossible with synchronized angles', () => {
   const p = pair()
   const m = measure(p, p.cables[0])
-  close(m.current, 620)
-  close(m.worst, 620 + 460 * Math.sin(Math.PI / 3))
+  // Free spans bow below the two ports, so each exceeds its chord.
+  assert.ok(m.current > 620)
+  assert.ok(m.worst > 620 + 460 * Math.sin(Math.PI / 3))
+  const taut = measure(p, { ...p.cables[0], bend: 'straight' })
+  close(taut.current, 620)
+  close(taut.worst, 620 + 460 * Math.sin(Math.PI / 3))
   assert.equal(m.currentStatus, 'fits')
   assert.equal(m.status, 'short')
   assert.equal(m.angle, -60)
@@ -159,7 +163,7 @@ test('the paired search matches a direct sweep including the current off-grid an
       for (const h of [p.desk.min, p.desk.max]) {
         const pose = setAngle(setAngle(p, 'A01', a), 'A02', b)
         pose.desk.height = h
-        const points = route(pose, c)
+        const points = cableLine(pose, c)
         let sum = 0
         for (let i = 1; i < points.length; i++) {
           const [x, y, z] = points[i],
