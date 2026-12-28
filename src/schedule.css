@@ -1,8 +1,8 @@
 .ps-packet {
-  --ps-ink: #2a2a28;
-  --ps-muted: #62625e;
-  --ps-line: #cecec6;
-  --ps-accent: #b73c15;
+  --ps-ink: var(--text, #2a2a28);
+  --ps-muted: var(--secondary, #62625e);
+  --ps-line: var(--line, #cecec6);
+  --ps-accent: var(--highlight, #b73c15);
   --ps-mono: 'IBM Plex Mono', monospace;
   color: var(--ps-ink);
   font:
@@ -24,7 +24,7 @@
   width: 100%;
   max-width: 940px;
   border: 1px solid var(--ps-line);
-  background: #fffefa;
+  background: var(--panel);
 }
 .ps-packet .ps-heading,
 .ps-packet .ps-meta,
@@ -131,7 +131,7 @@
   color: var(--ps-accent);
 }
 .ps-packet [data-selected='true'] {
-  background: #fcf3e9;
+  background: var(--selected-bg, #fcf3e9);
 }
 .ps-packet .ps-notes,
 .ps-packet .ps-guide {
@@ -164,7 +164,7 @@
 .ps-packet .ps-views > div {
   min-width: 0;
   border: 1px solid var(--ps-line);
-  background: #faf9f5;
+  background: var(--canvas);
   text-align: center;
 }
 .ps-packet .ps-views svg {

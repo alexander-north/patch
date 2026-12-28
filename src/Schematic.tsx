@@ -101,8 +101,8 @@ function SymbolDrawing({ symbol, occupied, related, selected }: SymbolData & { s
         width={w}
         height={height}
         rx="7"
-        fill="#fffefa"
-        stroke={selected || related ? 'var(--sg-accent)' : '#50504c'}
+        fill="var(--panel)"
+        stroke={selected || related ? 'var(--sg-accent)' : 'var(--secondary, #50504c)'}
         strokeWidth={selected ? 3 : 1.5}
       />
       <Icon x={15} y={15} width={28} height={28} size={28} strokeWidth={1.4} />
@@ -111,26 +111,28 @@ function SymbolDrawing({ symbol, occupied, related, selected }: SymbolData & { s
         y="21"
         className="sg-mono"
         fontSize="12"
-        fill={selected ? 'var(--sg-accent)' : '#66655e'}
+        fill={selected ? 'var(--sg-accent)' : 'var(--secondary, #66655e)'}
       >
         {d.id}
       </text>
-      <text x="54" y="41" fontSize="15" fontWeight="600">
+      <text fill="currentColor" x="54" y="41" fontSize="15" fontWeight="600">
         {limit(d.name, 18)}
       </text>
-      <line x1="0" y1={HEADER_HEIGHT} x2={w} y2={HEADER_HEIGHT} stroke="#b7b7b0" />
+      <line x1="0" y1={HEADER_HEIGHT} x2={w} y2={HEADER_HEIGHT} stroke="var(--muted-border, #b7b7b0)" />
       {d.ports.map((port, i) => {
         const use = occupied.get(socketKey({ device: d.id, port: port.id }))
         const left = onLeft(d, port)
         const y = portY(i)
-        const ink = use?.active ? 'var(--sg-accent)' : '#3f4843'
+        const ink = use?.active ? 'var(--sg-accent)' : 'var(--secondary, #3f4843)'
         const role = { in: 'IN', out: 'OUT', both: 'I/O', unknown: '?' }[port.role]
         return (
           <g key={port.id} transform={'translate(0 ' + y + ')'} fill={ink}>
             <title>
               {port.name + ' · ' + port.connector + ' · ' + role + (use ? ' · ' + use.id : '')}
             </title>
-            {i > 0 && <path d={'M12 ' + -PORT_PITCH / 2 + ' h' + (w - 24)} stroke="#e3e2db" />}
+            {i > 0 && (
+              <path d={'M12 ' + -PORT_PITCH / 2 + ' h' + (w - 24)} stroke="var(--line, #e3e2db)" />
+            )}
             <text
               x={left ? 15 : w - 15}
               y="5"
@@ -149,7 +151,14 @@ function SymbolDrawing({ symbol, occupied, related, selected }: SymbolData & { s
             >
               {use ? (use.conflict ? '! ' : '') + use.id : role}
             </text>
-            <circle cx={left ? 0 : w} cy="0" r="6.5" fill="#fffefa" stroke={ink} strokeWidth="1.7" />
+            <circle
+              cx={left ? 0 : w}
+              cy="0"
+              r="6.5"
+              fill="var(--panel)"
+              stroke={ink}
+              strokeWidth="1.7"
+            />
             {use && <circle cx={left ? 0 : w} cy="0" r="3.6" fill={ink} />}
           </g>
         )
@@ -211,7 +220,7 @@ function Equipment({ data, id, selected }: NodeProps<DiagramNode>) {
 function CableDrawing(props: EdgeProps<DiagramEdge>) {
   const [path, x, y] = getBezierPath(props)
   const active = props.selected || props.data?.related
-  const color = active ? 'var(--sg-accent)' : '#50504c'
+  const color = active ? 'var(--sg-accent)' : 'var(--secondary, #50504c)'
   return (
     <BaseEdge
       id={props.id}
@@ -227,7 +236,7 @@ function CableDrawing(props: EdgeProps<DiagramEdge>) {
       labelShowBg
       labelBgPadding={[8, 5]}
       labelBgBorderRadius={4}
-      labelBgStyle={{ fill: '#fffefa', stroke: color, strokeWidth: active ? 2 : 1 }}
+      labelBgStyle={{ fill: 'var(--panel)', stroke: color, strokeWidth: active ? 2 : 1 }}
       labelStyle={{ fill: color, fontFamily: 'IBM Plex Mono,monospace', fontSize: 14, fontWeight: 500 }}
     />
   )
@@ -363,14 +372,14 @@ export default function Schematic({ p, edit, selected, select, connect }: Schema
             id="fine"
             variant={BackgroundVariant.Lines}
             gap={20}
-            color="#e3e3da"
+            color="var(--grid-small, #e3e3da)"
             lineWidth={0.7}
           />
           <Background
             id="major"
             variant={BackgroundVariant.Lines}
             gap={100}
-            color="#d0d1c8"
+            color="var(--grid-large, #d0d1c8)"
             lineWidth={0.8}
           />
           <Controls
@@ -501,7 +510,7 @@ export function WiringSheet({ project, revision }: { project: Project; revision?
                 width={52}
                 height={28}
                 rx={4}
-                fill="white"
+                fill="var(--field-bg, white)"
                 stroke="currentColor"
               />
               <text x={x} y={y + 5} textAnchor="middle" className="sg-mono" fontSize="15">

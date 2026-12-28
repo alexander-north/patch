@@ -1,7 +1,7 @@
 import { Box3, Vector3 } from 'three'
 import type { Project, Vec, Anchor, Cable } from './model'
 import { local, closestSegment, insertClip } from './anchors'
-import { cableSpans, route, world } from './geometry'
+import { route, world, cableSpans } from './geometry'
 import { between } from './visibility'
 import type { Point, projection } from './drawing'
 import type { Solid } from './stock'
@@ -43,12 +43,7 @@ export function addOnLine(p: Project, c: Cable, index: number, camera: Camera, c
   const span = cableSpans(p, c)[index]
   if (!span) return c
   const { segment, t } = closestSegment(span.map(camera.point), cursor)
-  const at = between(span[segment], span[segment + 1], t)
-  const next = insertClip(p, c, index)
-  if (next === c) return c
-  const clip = next.anchors[index]
-  clip.at = local(p, clip.parent, at)
-  return next
+  return insertClip(p, c, index, (segment + t) / (span.length - 1))
 }
 
 export function snapClip(

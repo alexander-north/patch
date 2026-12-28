@@ -174,7 +174,8 @@ async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
       env,
     )
   }
-  async function start() {
+  async function start(user = 'owner') {
+    subject = user
     const response = await request('/auth/login?prompt=login')
     assert.equal(response.status, 302)
     assert.match(response.headers.get('cache-control')!, /no-store/)
@@ -192,8 +193,7 @@ async function setup(t: TestContext, search?: (init: RequestInit) => Response) {
     }
   }
   async function login(user = 'owner') {
-    subject = user
-    const { browser, callback } = await start()
+    const { browser, callback } = await start(user)
     const response = await request(callback, browser)
     assert.equal(response.headers.get('location'), '/?auth=ok')
     const cookie = response.headers.getSetCookie().find((s) => s.startsWith('__Host-patch-session='))!
@@ -258,6 +258,75 @@ test('OIDC binds browser, state and nonce, rejects replay, expires and revokes s
   })
 })
 
+test('OIDC rejects the entire reviewer_ namespace before creating users or sessions', async (t) => {
+  const { start, request, sql, login } = await setup(t)
+  const existing = await login('reviewerX_normal')
+  const before = await (await request('/api/me', existing)).json()
+  for (const subject of ['reviewer_', 'reviewer_demo', 'reviewer_any.other-suffix']) {
+    const { callback, browser } = await start(subject)
+    const response = await request(callback, browser + '; ' + existing)
+    assert.equal(response.headers.get('location'), '/?auth=error')
+    assert.ok(!response.headers.getSetCookie().some((v) => v.startsWith('__Host-patch-session=')))
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM signins').get()!.n, 0)
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM users').get()!.n, 1)
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sessions').get()!.n, 1)
+    assert.deepEqual(await (await request('/api/me', existing)).json(), before)
+  }
+})
+
+test('existing sessions check the stored XAuth subject and expose only the local owner ID', async (t) => {
+  const { request, login, sql, fetchMock } = await setup(t)
+  const normal = await login('user_reviewer_demo')
+  const legacy = await login('legacy')
+  const owner = sql.prepare('SELECT id FROM users WHERE subject=?').get('user_reviewer_demo')!
+  sql.prepare('UPDATE users SET subject=? WHERE subject=?').run('reviewer_legacy', 'legacy')
+  const calls = fetchMock.mock.callCount()
+  assert.deepEqual(await (await request('/api/me', legacy)).json(), { user: null })
+  assert.equal((await request('/api/projects', legacy)).status, 401)
+  assert.equal((await request('/api/projects', legacy, 'POST', { project })).status, 401)
+  assert.equal((await request('/api/lookup', legacy, 'POST', { model: 'Test' })).status, 401)
+  assert.equal(fetchMock.mock.callCount(), calls)
+  assert.deepEqual(await (await request('/api/me', normal)).json(), { user: { id: owner.id } })
+  assert.equal((await request('/api/projects', normal)).status, 200)
+  assert.equal((await request('/auth/logout', legacy, 'POST')).status, 200)
+})
+
+test('sessions require the exact configured issuer even when another issuer has the same subject', async (t) => {
+  const { request, login, env, sql } = await setup(t)
+  const cookie = await login('same-subject')
+  const owner = sql.prepare('SELECT id FROM users WHERE issuer=?').get(issuer)!
+  const me = async () => (await request('/api/me', cookie)).json()
+  assert.deepEqual(await me(), { user: { id: owner.id } })
+  sql
+    .prepare('INSERT INTO users(id,issuer,subject) VALUES(?,?,?)')
+    .run('different-owner', issuer + '/', 'same-subject')
+  for (const other of [issuer + '/', issuer + '/other', issuer.toUpperCase()]) {
+    env.ISSUER = other
+    assert.deepEqual(await me(), { user: null })
+    assert.equal((await request('/api/projects', cookie)).status, 401)
+  }
+  env.ISSUER = issuer
+  assert.deepEqual(await me(), { user: { id: owner.id } })
+  assert.equal((await request('/api/projects', cookie)).status, 200)
+})
+
+test('OIDC and existing sessions accept 255 characters and reject longer subjects', async (t) => {
+  const { start, request, login, sql } = await setup(t)
+  const subject = 's'.repeat(255)
+  const cookie = await login(subject)
+  assert.equal((await request('/api/projects', cookie)).status, 200)
+  const longer = subject + 's'
+  const { callback, browser } = await start(longer)
+  const response = await request(callback, browser)
+  assert.equal(response.headers.get('location'), '/?auth=error')
+  assert.ok(!response.headers.getSetCookie().some((v) => v.startsWith('__Host-patch-session=')))
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM users').get()!.n, 1)
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sessions').get()!.n, 1)
+  sql.prepare('UPDATE users SET subject=? WHERE subject=?').run(longer, subject)
+  assert.deepEqual(await (await request('/api/me', cookie)).json(), { user: null })
+  assert.equal((await request('/api/projects', cookie)).status, 401)
+})
+
 test('project snapshots survive sign-in, writes require ownership and a matching revision', async (t) => {
   const { request, login, sql } = await setup(t)
   const list = '/api/projects'
@@ -290,7 +359,7 @@ test('project snapshots survive sign-in, writes require ownership and a matching
     workspace: {
       layout: 'grid',
       focus: 3,
-      views: ['Perspective', 'Side', 'Front', 'Back'],
+      views: ['Perspective', 'RearPerspective', 'Front', 'Back'],
       xray: true,
       selected: 'desk',
     },

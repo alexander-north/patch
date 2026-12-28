@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { projection, surfaces } from '../src/drawing'
+import { frameSelection, projection, surfaces } from '../src/drawing'
+import { equipmentDial } from '../src/Handles'
+import { measurePoint } from '../src/plan'
 import { stock } from '../src/stock'
+import { hiddenSocket, obstacles } from '../src/visibility'
 import { moved } from '../src/placement'
 import { example } from '../src/example'
 import { world, route } from '../src/geometry'
@@ -14,7 +17,7 @@ function close(a: number, b: number, eps = 1e-6) {
 test('every fixed camera leaves floor objects fixed when the desk and arm move', () => {
   const seated = example()
   const standing = { ...seated, desk: { ...seated.desk, height: seated.desk.max, angle: 60 } }
-  for (const view of ['Front', 'Back', 'Side', 'Perspective'] as const) {
+  for (const view of ['Front', 'Back', 'Side', 'Perspective', 'RearPerspective'] as const) {
     const home = projection(seated, view, 420, 480)
     const raised = projection(standing, view, 420, 480)
     const fixed = world(seated, 'P01', [0, 0, 0])
@@ -29,16 +32,46 @@ test('every fixed camera leaves floor objects fixed when the desk and arm move',
 test('a pointer delta in a zoomed pane maps to the same projected travel on the support', () => {
   const p = example()
   const start = world(p, 'K01', [0, 0, 0])
-  for (const view of ['Front', 'Back', 'Side', 'Perspective'] as const) {
+  for (const view of ['Front', 'Back', 'Side', 'Perspective', 'RearPerspective'] as const) {
     const camera = projection(p, view, 607, 481, { zoom: 1.73, pan: [-46, 14] })
     const delta = camera.delta(23, -6, false)
     const [x, y] = camera.point(start.map((n, i) => n + delta[i]) as Vec)
     close(delta[1], 0)
     close(x - camera.point(start)[0], 23)
-    close(y - camera.point(start)[1], view === 'Perspective' ? -6 : 0)
+    close(y - camera.point(start)[1], view === 'Perspective' || view === 'RearPerspective' ? -6 : 0)
     if (view === 'Side') close(delta[0], 0)
     if (view === 'Back' || view === 'Front') close(delta[2], 0)
   }
+})
+
+test('rear three-quarter mirrors the front angle and reveals the Studio dock sockets', () => {
+  const p = example()
+  const front = projection(p, 'Perspective', 600, 480).position
+  const rear = projection(p, 'RearPerspective', 600, 480).position
+  close(rear.x, front.x)
+  close(rear.y, front.y)
+  close(rear.z, -front.z)
+  assert.ok(rear.z < 0 && rear.y > 0)
+  const blocks = obstacles(stock(p), rear)
+  const dock = p.devices.find((d) => d.id === 'D01')!
+  for (const port of dock.ports) assert.ok(!hiddenSocket(world(p, dock.id, port.at), dock.id, blocks))
+})
+
+test('top-down focus, measurement and the equipment grip agree on a turned device', () => {
+  const p = example()
+  const item = p.devices.find((d) => d.kind === 'dock')!
+  item.yaw = -25
+  const solids = stock(p)
+  const state = frameSelection(p, solids, item.id, 'Top', 830, 620)
+  const camera = projection(p, 'Top', 830, 620, state, true)
+  const [x, y] = camera.point(world(p, item.id, [0, 0, 0]))
+  close(x, 415)
+  close(y, 310)
+  const { corner } = equipmentDial(p, item, camera)
+  const expected = world(p, item.id, [item.size[0] / 2, 0, -item.size[2] / 2])
+  const { at } = measurePoint(camera, corner, [])
+  close(at[0], expected[0])
+  close(at[2], expected[2])
 })
 
 test('dragging one arm clip at an angle leaves all other anchors fixed', () => {

@@ -1,5 +1,5 @@
 import type { Cable, Project, Vec } from './model'
-import { cableLine, route, world } from './geometry'
+import { route, world, cableSpans } from './geometry'
 
 type Point = [number, number]
 type Plane = 'Front' | 'Side'
@@ -66,8 +66,9 @@ export function RouteFigure({
     ...[-1, 1].map((i) => box('floor', [60, h - t, 60], [w * 0.4 * i, 0, 0])),
     ...p.devices.map((device) => box(device.id, device.size)),
   ].filter((b) => Object.values(b).every(Number.isFinite))
-  const xs = [...boxes.flatMap((b) => [b.left, b.right]), ...points.map(u)]
-  const ys = [...boxes.flatMap((b) => [b.bottom, b.top]), ...points.map((v) => v[1])]
+  const line = cableSpans(p, cable).flat()
+  const xs = [...boxes.flatMap((b) => [b.left, b.right]), ...line.map(u)]
+  const ys = [...boxes.flatMap((b) => [b.bottom, b.top]), ...line.map((v) => v[1])]
   const left = Math.min(...xs),
     right = Math.max(...xs),
     top = Math.max(...ys),
@@ -96,9 +97,7 @@ export function RouteFigure({
         <path strokeDasharray="4 3" d={'M 5 ' + Y(0) + ' H ' + (width - 5)} />
       </g>
       <polyline
-        points={cableLine(p, cable)
-          .map((point) => [X(u(point)), Y(point[1])])
-          .join(' ')}
+        points={line.map((point) => [X(u(point)), Y(point[1])]).join(' ')}
         stroke="currentColor"
         strokeWidth="2.2"
         strokeLinejoin="round"
@@ -114,12 +113,19 @@ export function RouteFigure({
             stroke="currentColor"
             strokeWidth=".8"
           />
-          <circle cx={x} cy={y} r="2.6" fill="white" stroke="currentColor" strokeWidth="1.4" />
+          <circle
+            cx={x}
+            cy={y}
+            r="2.6"
+            fill="var(--field-bg, white)"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
         </g>
       ))}
       {labels.map(([x, y], i) => (
         <g key={i} transform={'translate(' + x + ' ' + y + ')'}>
-          <circle r="8" stroke="currentColor" fill="white" />
+          <circle r="8" stroke="currentColor" fill="var(--field-bg, white)" />
           <text
             textAnchor="middle"
             y="3.5"

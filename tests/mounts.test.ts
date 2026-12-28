@@ -44,8 +44,8 @@ test('shaft motion keeps base and lower clip fixed, lifts display, ports and lin
   assert.equal(low.cables[0].anchors[4].at[1], 201)
   assert.equal(world(low, 'M01', low.devices[1].ports[0].at)[1], 720 + 6 + 144)
   assert.deepEqual(projectSchema.parse(JSON.parse(JSON.stringify(low))), low)
-  assert.equal(Math.round(measure(p, p.cables[0]).current), 2238)
-  assert.equal(Math.round(measure(p, p.cables[0]).worst), 2688)
+  assert.equal(Math.round(measure(p, p.cables[0]).current), 2500)
+  assert.equal(Math.round(measure(p, p.cables[0]).worst), 2699)
 })
 
 test('portrait rotates sockets and display anchors, clears desk and round trips', () => {

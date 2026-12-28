@@ -4,7 +4,9 @@ export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 // Commit the edit before the next interaction. Animate the resulting layout,
 // never a full-page snapshot (which can intercept the following pointer event).
-const moving = '.list-row, .desk-gallery article, .inspector details, .pw-pane'
+// Workspace panes refit their projection on resize. Transforming the SVG as
+// well would stretch the scene and move it away from its hit targets.
+const moving = '.list-row, .desk-gallery article, .inspector details'
 const active = new WeakMap<HTMLElement, Animation>()
 export function motion(change: () => void) {
   if (reducedMotion() || !Element.prototype.animate) return change()
@@ -14,25 +16,17 @@ export function motion(change: () => void) {
     if (box.bottom >= 0 && box.top <= innerHeight) before.set(el, box)
   })
   flushSync(change)
-  for (const [el, old] of before) {
-    if (!el.isConnected) continue
-    const pane = el.classList.contains('pw-pane')
-    const item = pane ? el.querySelector<HTMLElement>('.pw-paper') : el
-    if (!item) continue
+  for (const [item, old] of before) {
+    if (!item.isConnected) continue
     active.get(item)?.cancel()
-    const box = el.getBoundingClientRect()
+    const box = item.getBoundingClientRect()
     const x = old.left - box.left,
       y = old.top - box.top
-    const sx = pane && box.width ? old.width / box.width : 1
-    const sy = pane && box.height ? old.height / box.height : 1
-    if (!x && !y && sx === 1 && sy === 1) continue
-    const animation = item.animate(
-      [
-        { transformOrigin: '0 0', transform: `translate(${x}px,${y}px) scale(${sx},${sy})` },
-        { transformOrigin: '0 0', transform: 'none' },
-      ],
-      { duration: pane ? 480 : 280, easing: 'cubic-bezier(.32,.05,.18,1)' },
-    )
+    if (!x && !y) continue
+    const animation = item.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], {
+      duration: 280,
+      easing: 'cubic-bezier(.32,.05,.18,1)',
+    })
     active.set(item, animation)
     // Stop visual interpolation on direct manipulation so the rendered
     // coordinates match hit testing, even mid-transition.

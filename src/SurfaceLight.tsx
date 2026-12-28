@@ -33,7 +33,13 @@ export function SurfaceLight({ solids, hidden, camera, level }: Props) {
   if (!paths.length) return null
   const shapes = paths.join('')
   return (
-    <g pointerEvents="none" stroke="#423826" fill="#423826" strokeLinejoin="round" opacity=".15">
+    <g
+      pointerEvents="none"
+      stroke="var(--shadow-ink, #423826)"
+      fill="var(--shadow-ink, #423826)"
+      strokeLinejoin="round"
+      opacity=".15"
+    >
       <path d={shapes} strokeWidth={camera.scale * 26} opacity=".25" />
       <path d={shapes} strokeWidth={camera.scale * 12} opacity=".45" />
       <path d={shapes} strokeWidth={camera.scale * 3} />

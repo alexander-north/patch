@@ -5,7 +5,7 @@ import { envelope, edgeGaps } from './footprint'
 import { gridStep, type Guide } from './plan'
 import { formatLength, plain } from './units'
 type Props = { project: Project; camera: ReturnType<typeof projection> }
-const ink = '#106c69'
+const ink = 'var(--teal, #106c69)'
 
 export function PlanGrid({ camera, project }: Props) {
   const id = 'grid' + useId().replace(/[^a-z0-9]/gi, '')
@@ -17,7 +17,12 @@ export function PlanGrid({ camera, project }: Props) {
     <g pointerEvents="none">
       <defs>
         <pattern id={id} patternUnits="userSpaceOnUse" x={x} y={y} width={step} height={step}>
-          <path d={'M0 ' + step + 'V0H' + step} stroke="#536a62" strokeOpacity=".18" fill="none" />
+          <path
+            d={'M0 ' + step + 'V0H' + step}
+            stroke="var(--secondary, #536a62)"
+            strokeOpacity=".18"
+            fill="none"
+          />
         </pattern>
       </defs>
       <rect x={x - w / 2} y={y - d / 2} width={w} height={d} fill={'url(#' + id + ')'} />
@@ -34,18 +39,18 @@ export function PlanGrid({ camera, project }: Props) {
 function badge([x, y]: Point, text: string, solid = false) {
   const w = text.length * 6.8 + 14
   return (
-    <g transform={'translate(' + x + ' ' + y + ')'}>
+    <g transform={`translate(${x} ${y})`}>
       <rect
         x={-w / 2}
         y="-10"
         width={w}
         height="20"
         rx="5"
-        fill={solid ? ink : '#f6fffb'}
-        stroke={solid ? ink : '#91b9b3'}
+        fill={solid ? ink : 'var(--teal-bg, #f6fffb)'}
+        stroke={solid ? ink : 'var(--teal-border, #91b9b3)'}
       />
       <text
-        fill={solid ? 'white' : ink}
+        fill={solid ? 'var(--field-bg, white)' : ink}
         fontFamily="IBM Plex Mono,monospace"
         fontSize="11"
         textAnchor="middle"
@@ -145,7 +150,7 @@ export function Ruler({ camera, marks }: { camera: Props['camera']; marks: Mark[
             stroke={ink}
             strokeDasharray="4 3"
           />
-          <path d={path([start, end])} stroke="white" strokeWidth="4" />
+          <path d={path([start, end])} stroke="var(--field-bg, white)" strokeWidth="4" />
           <path d={path([start, end])} stroke={ink} strokeWidth="2" />
           {badge(
             [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 - 15],
@@ -157,7 +162,15 @@ export function Ruler({ camera, marks }: { camera: Props['camera']; marks: Mark[
       {marks.map(({ at, name }, i) => {
         const [x, y] = camera.point(at)
         return (
-          <circle key={i} cx={x} cy={y} r={name ? 5 : 4} stroke={ink} strokeWidth="2" fill="white" />
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={name ? 5 : 4}
+            stroke={ink}
+            strokeWidth="2"
+            fill="var(--field-bg, white)"
+          />
         )
       })}
     </g>

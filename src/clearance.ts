@@ -1,42 +1,12 @@
-import type { Cable, Project, Vec } from './model'
+import type { Anchor, Cable, Project, Vec } from './model'
 import { local } from './anchors'
 import { atWorst } from './arms'
 import { cableSpans, measure, route, type Measurement } from './geometry'
 import { nextId } from './example'
 import { edges, wrapEdge, type Edge } from './snapping'
+import { desktopDepth, edgeTolerance } from './deskParts'
 
-// A clip beside the edge may graze the corner of the top. Only a run that cuts
-// deeper than this under or over the desktop counts as passing through it.
-const EDGE = 40
 const grommet = /grommet/i
-
-/** Depth from the nearest edge where a straight segment is inside the desktop. */
-function cut(p: Project, a: Vec, b: Vec) {
-  const { width, depth, height, thickness } = p.desk
-  const lo = [-width / 2, height - thickness, -depth / 2],
-    hi = [width / 2, height, depth / 2]
-  let first = 0,
-    last = 1
-  for (let i = 0; i < 3; i++) {
-    const d = b[i] - a[i]
-    if (Math.abs(d) < 1e-9) {
-      if (a[i] <= lo[i] || a[i] >= hi[i]) return 0
-      continue
-    }
-    const u = (lo[i] - a[i]) / d,
-      v = (hi[i] - a[i]) / d
-    first = Math.max(first, Math.min(u, v))
-    last = Math.min(last, Math.max(u, v))
-  }
-  if (last - first < 1e-9) return 0
-  return Math.max(
-    ...[first, (first + last) / 2, last].map((t) => {
-      const x = a[0] + (b[0] - a[0]) * t,
-        z = a[2] + (b[2] - a[2]) * t
-      return Math.min(width / 2 - Math.abs(x), depth / 2 - Math.abs(z))
-    }),
-  )
-}
 
 /** Indices of the spans that cut through the top now, at either height limit or
  * at the longest checked pose. Advisory only. Lengths and reach stay as measured. */
@@ -52,13 +22,74 @@ export function desktopCrossings(p: Project, c: Cable, m: Measurement = measure(
   for (const pose of poses)
     cableSpans(pose, c).forEach((span, i) => {
       if (found.has(i) || hole(i - 1) || hole(i)) return
-      if (span.some((point, j) => j > 0 && cut(pose, span[j - 1], point) > EDGE)) found.add(i)
+      if (span.some((point, j) => j > 0 && desktopDepth(pose.desk, span[j - 1], point) > edgeTolerance))
+        found.add(i)
     })
   return [...found].sort((a, b) => a - b)
 }
 
-/** Wrap every crossing span around one desk edge, optionally dropping into a tray. */
-function around(p: Project, c: Cable, edge: Edge, tray?: string): Cable | undefined {
+// Take the longest free span through the tray, or repair the indicated
+// crossing. Leave the rest of the route and all existing clips in place.
+export function trayRoute(p: Project, c: Cable, index?: number): Detour | undefined {
+  const tray = p.devices.find((d) => d.kind === 'tray' && d.parent === 'desk')
+  if (!tray || c.anchors.some((a) => a.parent === tray.id)) return
+  const nodes = route(p, c)
+  if (!nodes.length) return
+  if (index === undefined) {
+    let longest = -1
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const length = Math.hypot(...nodes[i].map((x, j) => x - nodes[i + 1][j]))
+      if (length > longest) {
+        longest = length
+        index = i
+      }
+    }
+  }
+  if (index === undefined || !nodes[index + 1]) return
+  const anchors = [...c.anchors]
+  const {
+    id,
+    size: [w, h, d],
+  } = tray
+  const { height, width, depth, thickness } = p.desk
+  const clamp = (x: number, limit: number) => Math.max(-limit, Math.min(limit, x))
+  function approach(v: Vec, side: string) {
+    const clips: Omit<Anchor, 'id'>[] = []
+    const localX = local(p, id, v)[0]
+    const x = clamp(localX, w * 0.48)
+    if (v[1] >= height) {
+      const rear = clamp(v[0], width / 2 - 6)
+      clips.push(
+        { name: 'Rear edge', parent: 'desk', at: [rear, 6, -depth / 2 - 6] },
+        { name: 'Rear underside', parent: 'desk', at: [rear, -thickness - 6, -depth / 2 - 6] },
+        { name: 'Tray rim', parent: id, at: [x, h * 0.72, -d * 0.46] },
+      )
+    } else if (Math.abs(localX) > w / 2) {
+      clips.push({
+        name: 'Tray end',
+        parent: id,
+        at: [Math.sign(x) * (w / 2 + 20), h * 0.45, -d * 0.28],
+      })
+    }
+    // Run inside the rear rail, clear of the two suspension brackets.
+    clips.push({ name: 'Tray ' + side, parent: id, at: [x, h * 0.45, -d * 0.28] })
+    return clips
+  }
+  const entry = approach(nodes[index], 'entry'),
+    exit = approach(nodes[index + 1], 'exit')
+  if (Math.abs(entry.at(-1)!.at[0] - exit.at(-1)!.at[0]) < 6) exit.pop()
+  const added = [...entry, ...exit.reverse()]
+  if (anchors.length + added.length > 128) return
+  for (const [i, clip] of added.entries())
+    anchors.splice(index + i, 0, { ...clip, id: nextId(anchors, 'clip') })
+  const result = { ...c, anchors }
+  const m = measure(p, result)
+  if (!desktopCrossings(p, result, m).length)
+    return { tray: true, label: 'Route through tray', cable: result, worst: m.worst }
+}
+
+/** Wrap every crossing span around one desk edge. */
+function around(p: Project, c: Cable, edge: Edge): Cable | undefined {
   let next = c
   for (let pass = 0; pass < 4; pass++) {
     const [index] = desktopCrossings(p, next)
@@ -66,32 +97,15 @@ function around(p: Project, c: Cable, edge: Edge, tray?: string): Cable | undefi
     const wrapped = wrapEdge(p, next, index, edge)
     if (wrapped === next) return
     next = wrapped
-    const device = p.devices.find((d) => d.id === tray)
-    if (!device) continue
-    if (next.anchors.length >= 128) return
-    // The two edge clips sit at index and index + 1. The tray goes below them.
-    const nodes = route(p, next)
-    const fromAbove = nodes[index + 1][1] > nodes[index + 2][1]
-    const low = nodes[fromAbove ? index + 3 : index]
-    const reach = device.size[0] * 0.46
-    const x = Math.max(-reach, Math.min(reach, local(p, device.id, low)[0]))
-    const anchors = [...next.anchors]
-    anchors.splice(fromAbove ? index + 2 : index, 0, {
-      id: nextId(anchors, 'clip'),
-      name: 'Tray clip',
-      parent: device.id,
-      at: [Math.round(x), Math.round(device.size[1] * 0.45), 0],
-    })
-    next = { ...next, anchors }
   }
 }
 
-export type Detour = { label: string; cable: Cable; worst: number }
+export type Detour = { tray?: boolean; label: string; cable: Cable; worst: number }
 /** Clear routes to offer: the shortest edge wrap, and the tray when there is one. */
 export function detours(p: Project, c: Cable): Detour[] {
-  const tray = p.devices.find((d) => d.kind === 'tray' && d.parent === 'desk')
-  function offer(label: string, edge: Edge, via?: string): Detour | undefined {
-    const cable = around(p, c, edge, via)
+  const tray = trayRoute(p, c, desktopCrossings(p, c)[0])
+  function offer(label: string, edge: Edge): Detour | undefined {
+    const cable = around(p, c, edge)
     if (!cable || desktopCrossings(p, cable).length) return
     return { label, cable, worst: measure(p, cable).worst }
   }
@@ -99,6 +113,5 @@ export function detours(p: Project, c: Cable): Detour[] {
     .map((edge) => offer('Route around ' + edge.toLowerCase() + ' edge', edge))
     .filter((d) => d !== undefined)
     .sort((a, b) => a.worst - b.worst)
-  const viaTray = tray && offer('Route through tray', 'Rear', tray.id)
-  return [...wraps.slice(0, 1), ...(viaTray ? [viaTray] : [])]
+  return [...wraps.slice(0, 1), ...(tray ? [tray] : [])]
 }

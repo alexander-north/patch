@@ -167,12 +167,12 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
               <th>Cable</th>
               <th>Endpoints</th>
               <th>
-                Now
+                Need now
                 <br />
                 {unitName('run')}
               </th>
               <th>
-                Longest
+                Peak need
                 <br />
                 {unitName('run')}
               </th>
@@ -202,7 +202,13 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
                   </td>
                   <td>
                     <strong>{c.name}</strong>
-                    {c.bend && <span>{c.bend === 'elbow' ? '90° turns' : 'Elliptical'}</span>}
+                    <span>
+                      {c.startHandle || c.endHandle || c.anchors.some((a) => a.incoming || a.outgoing)
+                        ? 'Custom curve'
+                        : c.bend
+                          ? { elbow: '90° turns', ellipse: 'Elliptical', straight: 'Straight' }[c.bend]
+                          : 'Natural'}
+                    </span>
                     <span>
                       {a.short} → {b.short}
                     </span>
@@ -211,7 +217,7 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
                     </span>
                   </td>
                   <td className="ps-num">
-                    {metres(m.current)}
+                    {metres(m.required ?? m.current)}
                     <span>{terms[m.currentStatus]}</span>
                   </td>
                   <td className="ps-num">{metres(m.worst)}</td>
@@ -243,16 +249,16 @@ function ScheduleTable(props: ScheduleProps & { rows: Row[] }) {
       </div>
       <div className="ps-notes">
         <p>
-          <strong>Reading the results.</strong> Short by measures the physical gap. Needed includes
-          service slack. Low slack means the cable reaches without the full allowance. A dash indicates
-          missing data. A route marked as passing through the desktop is measured along that shortcut and
-          needs clips before its length is realistic.
+          <strong>Reading the results.</strong> Required lengths exclude automatic sag. Short by measures
+          the physical gap. Needed includes service slack. Low slack means the cable reaches without the
+          full allowance. A dash indicates missing data. A route marked as passing through the desktop is
+          measured along that shortcut and needs clips before its length is realistic.
         </p>
         <p>
-          <strong>Estimate.</strong> Lengths follow the chosen bend style between points. Desk travel
-          limits and swivel rotation from −60° to +60° in {ANGLE_STEP}° steps plus the current angle. For
-          three or more linked arms, only a subset of combinations is checked. Verify clearance and bends
-          on site.
+          <strong>Estimate.</strong> Lengths follow the 3D curve, including manual bends and hidden
+          sections. Desk travel limits and swivel rotation from −60° to +60° in {ANGLE_STEP}° steps plus
+          the current angle. For three or more linked arms, only a subset of combinations is checked.
+          Verify clearance and bends on site.
         </p>
         <p>
           <strong>Capabilities.</strong> USB data requests follow known links to the host. Power and

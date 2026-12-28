@@ -137,6 +137,13 @@ export function Connect({
             Swap endpoints
           </button>
           <EndpointPicker p={p} value={b} label="To" other={a} change={setB} />
+          {[a, b].some((e) => p.devices.some((d) => d.id === e?.device && d.kind === 'speaker')) && (
+            <p>
+              For a linked pair, connect the source to the first speaker's 3.5 mm input. Then connect
+              Speaker link out to the other speaker's input. Use Add port if your model has a different
+              link.
+            </p>
+          )}
           <label className="field">
             Installed length · {unitName('run')}
             <LengthInput scale="run" value={length} change={set} placeholder="Unknown" />
@@ -175,11 +182,12 @@ export function Guide({ close }: { close: () => void }) {
       </p>
       <h3>Place equipment</h3>
       <p>
-        Choose Patch for all projects. Drag items in Top-down or Three-quarter. Pull the desktop or the
-        double arrow to lift it. Select a monitor to swivel it with the arc or turn it with the corner
-        button. Drag the grip on the shaft to raise or lower the display. Select an empty arm to attach a
-        monitor. Click empty space to deselect or drag to pan. Scroll to zoom. Choose mm / m in the
-        status bar for inches and feet.
+        Choose Patch for all projects. Drag items in Top-down or either three-quarter view. Pull the
+        desktop or the double arrow to lift it. Select a monitor to swivel it with the arc or turn it
+        with the corner button. Drag the grip on the shaft to raise or lower the display. Select an empty
+        arm to attach a monitor. Click empty space to deselect or drag to pan. Scroll to zoom. Choose a
+        fixed view from the menu in the top left of each pane. Choose mm / m in the status bar for inches
+        and feet.
       </p>
       <h3>Measure and align</h3>
       <p>
@@ -196,11 +204,15 @@ export function Guide({ close }: { close: () => void }) {
       <h3>Wire and route</h3>
       <p>
         Drag between ports in Schematic, or use Connect ports. Moving a symbol leaves its physical
-        position unchanged. Double-click a drawn cable in Workspace or choose Add point to add a route
-        point. Drag a clip to snap to a surface. Hold Alt to move freely. In Clip, choose a desktop edge
-        to wrap the run underneath. Changing a bend updates the measured length. If a run passes through
-        the desktop, select it for a suggested route. Leave Installed blank for cables you still need.
-        Blueprint lists common lengths to buy.
+        position unchanged. In Workspace, choose Natural and enter the installed length. Automatic sag
+        uses the spare cable as the desk moves. Service slack is a target for reach checks. Choose Manual
+        to set a fixed sag percentage. Drag the cable to reshape it or double-click to add a point. Drag
+        the point or its two handles. Hold Alt to adjust one handle independently. Double-click a point
+        or select it and press Delete to remove it. Select a port on the cable to shape its end. Use Clip
+        to attach a guide or wrap a desk edge. With a tray under the desk, select a cable and choose
+        Route through tray. Use X-ray to see and drag the tray clips. Changing the curve updates the 3D
+        length, including hidden sections. If a run passes through the desktop, select it for a suggested
+        route. Leave Installed blank for cables you still need. Blueprint lists common lengths to buy.
       </p>
       <h3>Save and print</h3>
       <p>

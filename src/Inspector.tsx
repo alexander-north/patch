@@ -24,17 +24,18 @@ import { separate, type Conflict } from './fit'
 import { FinishPicker } from './FinishPicker'
 import { fitLegs, turnDevice, placeDevice } from './placement'
 import { motion } from './motion'
-import { useMemo, useState } from 'react'
-import { attachment, facing, reparent } from './anchors'
+import { useMemo, useRef, useState } from 'react'
+import { attachment, facing, reparent, removePoint, resetHandles } from './anchors'
 import ClipDialog from './ClipDialog'
 import { atWorst, poseLabel } from './arms'
 import { CableRatings, PortRatings } from './Ratings'
 import { analyze } from './analysis'
 import { measure } from './geometry'
+import { bendRadius, defaultSag } from './cablePath'
 import { Field, Glyph, Parent, Vector, statuses, type Editor } from './ui'
 import { formatLength, formatRun, toInput, unitName } from './units'
 import { needsPurchase, purchaseLabel, suggestLength } from './purchase'
-import { desktopCrossings, detours } from './clearance'
+import { desktopCrossings, detours, trayRoute } from './clearance'
 import { EndpointPicker } from './EndpointPicker'
 import { Forwarding } from './Forwarding'
 import { PortPosition } from './PortPosition'
@@ -290,9 +291,15 @@ export function Inspector({
 type Change = Pick<Editor, 'p' | 'edit' | 'select'>
 function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
   const [adding, add] = useState(false)
+  const adjusting = useRef(false)
+  const manual = c.startHandle || c.endHandle || c.anchors.some((a) => a.incoming || a.outgoing)
   const m = measure(p, c)
-  const crossing = useMemo(() => desktopCrossings(p, c).length > 0, [p, c])
+  const crossing = desktopCrossings(p, c, m).length > 0
   const routes = useMemo(() => (crossing ? detours(p, c) : []), [p, c, crossing])
+  const tray = useMemo(
+    () => (crossing ? routes.find((r) => r.tray) : trayRoute(p, c)),
+    [p, c, crossing, routes],
+  )
   const suggested = suggestLength(c, m)
   const update = (data: Partial<Cable>) =>
     edit({ ...p, cables: p.cables.map((x) => (x === c ? { ...c, ...data } : x)) })
@@ -304,7 +311,8 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
     ;[anchors[i], anchors[j]] = [anchors[j], anchors[i]]
     update({ anchors })
   }
-  const shortage = c.length === null ? 0 : m.current - c.length
+  const required = m.required ?? m.current
+  const shortage = c.length === null ? 0 : required - c.length
   return (
     <>
       <div className="itemheading">
@@ -340,20 +348,98 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
           change={(to) => update({ to })}
         />
         <label className="field">
-          Cable bends
+          Cable route
           <select
-            value={c.bend ?? 'straight'}
+            value={c.bend ?? 'natural'}
             onChange={(e) =>
               update({
-                bend: e.target.value === 'straight' ? undefined : e.target.value,
+                ...resetHandles(c),
+                bend: e.target.value === 'natural' ? undefined : e.target.value,
               } as Partial<Cable>)
             }
           >
+            <option value="natural">Natural</option>
             <option value="straight">Straight</option>
             <option value="elbow">90° turns</option>
             <option value="ellipse">Elliptical</option>
           </select>
         </label>
+        {tray && (
+          <button
+            className="outline wide"
+            title="Required length across desk travel. Use X-ray to adjust the new clips."
+            onClick={() => motion(() => update({ anchors: tray.cable.anchors }))}
+          >
+            Route through tray · {formatRun(tray.worst)}
+          </button>
+        )}
+        {c.anchors.some((a) => p.devices.some((d) => d.id === a.parent && d.kind === 'tray')) && (
+          <small>Use X-ray to see and drag the tray clips.</small>
+        )}
+        {!c.bend && (
+          <label className="field">
+            Sag
+            <select
+              value={c.sag == null ? 'auto' : 'manual'}
+              onChange={(e) => update({ sag: e.target.value === 'auto' ? undefined : defaultSag })}
+            >
+              <option value="auto">Automatic · installed length</option>
+              <option value="manual">Manual · fixed percentage</option>
+            </select>
+          </label>
+        )}
+        {!c.bend && c.sag == null && (
+          <p>
+            {c.length == null
+              ? `Enter an installed length to calculate sag. Previewing ${defaultSag}% for now.`
+              : 'Loose cable hangs down and pulls taut as the desk rises.'}
+          </p>
+        )}
+        {!c.bend && c.sag != null && (
+          <label className="row cable-sag">
+            Amount
+            <input
+              type="range"
+              aria-label="Cable sag"
+              min="0"
+              max="80"
+              value={c.sag}
+              onPointerDown={(e) => {
+                adjusting.current = true
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }}
+              onChange={(e) => {
+                const sag = Number(e.target.value)
+                edit(
+                  { ...p, cables: p.cables.map((w) => (w === c ? { ...w, sag } : w)) },
+                  adjusting.current,
+                )
+              }}
+              onLostPointerCapture={() => {
+                if (adjusting.current) edit(p)
+                adjusting.current = false
+              }}
+            />
+            <span className="mono">{c.sag}%</span>
+          </label>
+        )}
+        {c.bend !== 'straight' && (
+          <p title="Tight spaces and custom handles can override this estimate.">
+            Target bend radius · {formatLength(bendRadius(p, c))}
+          </p>
+        )}
+        <p>
+          Double-click a cable to add a point. Select a point or port and drag its handles. Hold Alt to
+          adjust just one side.
+        </p>
+        {manual && (
+          <>
+            <p>Adjusted handles stay fixed. Changing the route resets them.</p>
+            <button className="outline wide" onClick={() => update(resetHandles(c))}>
+              <RotateCcw /> Reset all handles
+            </button>
+          </>
+        )}
       </section>
       <Divider label="connections" />
       <section>
@@ -392,15 +478,17 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
                 : ' Add clips to lead it around an edge.'}{' '}
               If the desk has a hole there, use a Grommet clip.
             </p>
-            {routes.map((r) => (
-              <button
-                className="outline wide"
-                key={r.label}
-                onClick={() => motion(() => update({ anchors: r.cable.anchors }))}
-              >
-                {r.label} · {formatRun(r.worst)}
-              </button>
-            ))}
+            {routes
+              .filter((r) => !r.tray)
+              .map((r) => (
+                <button
+                  className="outline wide"
+                  key={r.label}
+                  onClick={() => motion(() => update({ anchors: r.cable.anchors }))}
+                >
+                  {r.label} · {formatRun(r.worst)}
+                </button>
+              ))}
           </div>
         )}
         <div className={'reach ' + m.currentStatus}>
@@ -416,11 +504,29 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             <strong>{formatRun(m.current)}</strong>
           </div>
           <div className="track">
-            <div style={{ width: Math.min(100, (100 * m.current) / (c.length ?? Infinity)) + '%' }} />
+            <div style={{ width: Math.min(100, (100 * required) / (c.length ?? Infinity)) + '%' }} />
           </div>
+          {m.required != null && c.length != null && (
+            <>
+              <div className="row">
+                <span>Hanging slack</span>
+                <b>{formatLength(Math.max(0, m.current - required))}</b>
+              </div>
+              {c.length - m.current > 0.5 && (
+                <p>
+                  {formatLength(c.length - m.current)} extra beyond the hanging curve. Allow room to coil
+                  it.
+                </p>
+              )}
+              <div className="row">
+                <span>Required now</span>
+                <b>{formatRun(required)}</b>
+              </div>
+            </>
+          )}
           <div className="row">
-            <span>Current route + slack</span>
-            <b>{formatRun(m.current + c.slack)}</b>
+            <span>Required + service slack</span>
+            <b>{formatRun(required + c.slack)}</b>
           </div>
           {m.currentMargin !== null && (
             <div className="row">
@@ -429,7 +535,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
             </div>
           )}
         </div>
-        <h3>Longest checked route</h3>
+        <h3>Maximum required reach</h3>
         <div className="row">
           <strong>{formatRun(m.worst)}</strong>
           <span className={'badge ' + m.status}>{statuses[m.status]}</span>
@@ -498,8 +604,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
           />
         )}
         <p>
-          Double-click a cable to add a point. Drag to snap, or hold Alt to move freely. Use Clip to wrap
-          a desk edge.
+          Double-click a point to remove it. Use Clip to wrap a desk edge or attach a guide to a surface.
         </p>
         {c.anchors.map((a, i) => (
           <details key={a.id}>
@@ -521,10 +626,7 @@ function CablePanel({ p, c, edit, select }: Change & { c: Cable }) {
               >
                 <ArrowDown />
               </button>
-              <button
-                title="Remove clip"
-                onClick={() => motion(() => update({ anchors: c.anchors.filter((x) => x !== a) }))}
-              >
+              <button title="Remove clip" onClick={() => motion(() => update(removePoint(c, i)))}>
                 <X />
               </button>
             </div>

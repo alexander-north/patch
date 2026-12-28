@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { measure, route, world } from '../src/geometry'
+import { cableLine, measure, route, world } from '../src/geometry'
 import type { Project, Device, Vec } from '../src/model'
 
 function box(id: string, parent: string, at: Vec): Device {
@@ -26,6 +26,7 @@ function example(): Project {
     cables: [
       {
         id: 'C07',
+        bend: 'straight',
         name: 'Example lead',
         length: 2500,
         slack: 150,
@@ -139,6 +140,7 @@ test('broken paths never silently skip a point or classify as fitting', () => {
   const c = p.cables[0]
   c.to.port = 'missing'
   assert.deepEqual(route(p, c), [])
+  assert.deepEqual(cableLine(p, c), [])
   assert.equal(measure(p, c).status, 'unknown')
   c.to.port = 'p'
   p.devices[0].parent = 'A'

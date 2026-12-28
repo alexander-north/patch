@@ -30,7 +30,7 @@ A device, port or cable keeps its ID across all three. Selecting cable C07 highl
 
 ### Fixed cameras and linked editing
 
-Use a single 3D scene. The default four views are **front, back, side and three-quarter**. The user chooses which fixed angle appears in each pane. There is no free orbit.
+Use a single 3D scene. Each pane has an independent fixed camera preset. Offer front, back, left side, right side, top-down, three-quarter and rear three-quarter views.
 
 | Layout | Interaction |
 | --- | --- |
@@ -47,10 +47,10 @@ Click an object to select it across the workspace. Moving a keyboard in one pane
 1. Set desk width, depth, top thickness, minimum height, maximum height and current height. **Extend** and **Contract** animate to their limits. Allow stopping at an intermediate position. Keep floor objects and wall outlets fixed. The top, clamp bases, mounted tray and their attached equipment travel together.
 2. Rotate the standard monitor arm with a constrained joint control. Its attached display, port and clips follow the joint. Turning an arm changes its geometry without moving the camera.
 3. Snap cable ends to ports. Add, reorder or remove intermediate anchors on the arm, desk edge, grommet, clips or tray. Each anchor belongs to the object it follows. Allow different anchors on the same cable to move independently.
-4. Sum the 3D distances between consecutive anchors. Add a visible, adjustable allowance for service slack and bends. Compare against installed length. Use rounded strokes for drawing only. This estimate assumes a clear path between anchors.
+4. Draw and measure the same 3D path, including bends, droop and hidden portions. On Natural routes, fit automatic sag to the installed length as the desk moves. Prioritize free spans between moving and fixed supports. Report excess beyond the available drop. Let the user set manual sag, insert and remove points, and shape the curve using Bézier handles. Compare required reach plus a service allowance against installed length, counting automatically hanging slack toward that allowance.
 5. Show current length, longest checked length, allowance and remaining margin. Distinguish **short**, **reaches without requested slack**, **fits** and **unknown**. Identify the desk height and arm pose associated with the worst checked result. Recompute after edits.
 
-For a fixed arm and a desk that travels vertically, compare both height limits. For rotating arms, check intermediate angles as well. Label the longest sampled run as an estimate. Do not promise clearance for untested poses or account for collisions, stiffness or gravity.
+For a fixed arm and a desk that travels vertically, compare both height limits. For rotating arms, check intermediate angles as well. Label the longest sampled run as an estimate. Gravity is approximated by downward curves constrained by supports. Do not promise clearance for untested poses or simulate cable stiffness or collisions.
 
 **Illustrative check.** A 2.50 m cable follows a 2.20 m seated route and a 2.70 m standing route. With 0.15 m service allowance it needs 2.85 m at full height. Report a 0.20 m physical shortfall and a 0.35 m gap to the preferred length. A 3 m cable clears that length requirement. Electrical compatibility is a separate check.
 

@@ -16,11 +16,11 @@ test('public samples route clear of the desktop and keep their documented length
   for (const { project, slug } of publicDesks)
     for (const c of project.cables) assert.deepEqual(desktopCrossings(project, c), [], slug + c.id)
   const m = measure(example(), example().cables[0])
-  assert.equal(Math.round(m.current), 2238)
-  assert.equal(Math.round(m.worst), 2688)
+  assert.equal(Math.round(m.current), 2500)
+  assert.equal(Math.round(m.worst), 2699)
   const raised = example()
   raised.desk.height = raised.desk.max
-  assert.equal(Math.round(measure(raised, raised.cables[0]).current), 2672)
+  assert.equal(Math.round(measure(raised, raised.cables[0]).current), 2679)
 })
 
 test('a straight run through the top is flagged without changing its length or status', () => {

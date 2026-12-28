@@ -46,7 +46,7 @@ test('a fixed rotation moves ports, clips and children but adds no cable sweep',
   const at = local(q, d.id, clip)
   at.forEach((n, i) => close(n, wire.anchors[0].at[i]))
   const m = measure(q, wire)
-  close(m.worst, m.current)
+  close(m.worst, m.required!)
   assert.notEqual(m.current, measure(p, wire).current)
   assert.equal(d.yaw, undefined)
   const motion = travel(q, 'H01', [0, 0, 0])!
@@ -209,7 +209,15 @@ test('selection focus centres a small rotated device in every camera', () => {
   const p = example()
   const item = p.devices.find((d) => d.kind === 'dock')!
   const q = turnDevice(p, item, 37)
-  for (const view of ['Top', 'Perspective', 'Front', 'Back', 'Side', 'Left'] as const) {
+  for (const view of [
+    'Top',
+    'Perspective',
+    'RearPerspective',
+    'Front',
+    'Back',
+    'Side',
+    'Left',
+  ] as const) {
     const state = frameSelection(q, solids(q), item.id, view, 830, 620)
     assert.ok(state.zoom > 1)
     const camera = projection(q, view, 830, 620, state, true)

@@ -1,4 +1,4 @@
-import type { Desk } from './model'
+import type { Desk, Vec } from './model'
 export function fitLegs(desk: Desk, legs = { size: 50, side: 50, end: 40 }) {
   const size = Math.min(legs.size, desk.width / 2, desk.depth / 2)
   return {
@@ -53,4 +53,36 @@ export function deskParts({ width: w, depth: d, height: h, thickness: t, min, ma
     ])
   }
   return parts
+}
+
+// A clip beside the edge may graze the corner of the top. Only a run that cuts
+// deeper than this under or over the desktop counts as passing through it.
+export const edgeTolerance = 40
+
+/** Depth from the nearest edge where a straight segment is inside the desktop. */
+export function desktopDepth(desk: Desk, a: Vec, b: Vec) {
+  const { width, depth, height, thickness } = desk
+  const lo = [-width / 2, height - thickness, -depth / 2],
+    hi = [width / 2, height, depth / 2]
+  let first = 0,
+    last = 1
+  for (let i = 0; i < 3; i++) {
+    const d = b[i] - a[i]
+    if (Math.abs(d) < 1e-9) {
+      if (a[i] <= lo[i] || a[i] >= hi[i]) return 0
+      continue
+    }
+    const u = (lo[i] - a[i]) / d,
+      v = (hi[i] - a[i]) / d
+    first = Math.max(first, Math.min(u, v))
+    last = Math.min(last, Math.max(u, v))
+  }
+  if (last - first < 1e-9) return 0
+  return Math.max(
+    ...[first, (first + last) / 2, last].map((t) => {
+      const x = a[0] + (b[0] - a[0]) * t,
+        z = a[2] + (b[2] - a[2]) * t
+      return Math.min(width / 2 - Math.abs(x), depth / 2 - Math.abs(z))
+    }),
+  )
 }

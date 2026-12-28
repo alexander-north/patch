@@ -8,9 +8,8 @@ import { projection } from '../src/drawing'
 import { Handles, armDial, dialAngle, dialPoint, pullDesk } from '../src/Handles'
 import { armBase, deskParts, moved, placeDevice } from '../src/placement'
 import { stock } from '../src/stock'
-import type { Project } from '../src/model'
+import { cameraViews as views, type Project } from '../src/model'
 
-const views = ['Front', 'Back', 'Left', 'Side', 'Top', 'Perspective'] as const
 function close(x: number, y: number) {
   assert.ok(Math.abs(x - y) < 1e-7, `${x} differs from ${y}`)
 }
